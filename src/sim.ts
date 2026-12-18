@@ -223,7 +223,12 @@ export function createWorld(o: Options): World {
   let i = 0;
   while (i < total) {
     const flock = Math.min(total - i, 6 + Math.floor(rng() * 11));
-    const c = openSpot(w, 1020);
+    let c = openSpot(w, 1020);
+    // The first flock grazes just outside your own gate, so the first minute shows the whole loop.
+    if (i === 0) {
+      const p0 = w.pens[0], sx = p0.x + p0.ux * (PEN_D / 2 + 380), sy = p0.y + p0.uy * (PEN_D / 2 + 380);
+      if (!nearPen(w, sx, sy, 230) && w.dogs.every(d => (d.x - sx) ** 2 + (d.y - sy) ** 2 > 250 * 250)) c = { x: sx, y: sy };
+    }
     for (let k = 0; k < flock; k++, i++) {
       const a = rng() * 6.283, r = Math.sqrt(rng()) * 90;
       w.x[i] = c.x + Math.cos(a) * r; w.y[i] = c.y + Math.sin(a) * r;
