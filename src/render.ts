@@ -298,6 +298,15 @@ export class Scene {
         g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.5)'; g.fillStyle = '#fff';
         const tx = p.x - p.ux * (PEN_D / 2 - 22), ty = p.y - p.uy * (PEN_D / 2 - 22) + 5;
         g.strokeText(String(p.score), tx, ty); g.fillText(String(p.score), tx, ty);
+        // whose pen is it: your own is labelled, rivals show the owner's name when zoomed in enough
+        const own = p.id === player.pen && player.isPlayer;
+        if (own || cam.k > 0.7) {
+          g.font = own ? '800 12px system-ui, sans-serif' : '600 11px system-ui, sans-serif';
+          g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.fillStyle = own ? '#ffe27a' : 'rgba(255,255,255,0.8)';
+          const label = own ? 'YOUR PEN' : w.dogs[p.id].name;
+          g.strokeText(label, tx, ty - 20); g.fillText(label, tx, ty - 20);
+          g.font = '700 15px system-ui, sans-serif'; g.fillStyle = '#fff';
+        }
       }
     }
 
