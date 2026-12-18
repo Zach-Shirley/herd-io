@@ -1,0 +1,16 @@
+import { createRequire } from 'node:module';
+const { chromium } = createRequire('C:/Users/Owner/AppData/Roaming/npm/')('playwright');
+const b = await chromium.launch({ args: ['--mute-audio'] });
+const p = await (await b.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })).newPage();
+await p.goto('http://127.0.0.1:5452/'); await p.waitForSelector('#menu:not([hidden])');
+await p.evaluate(() => { const h = window.__herd; h.profile.mode = 'endless'; h.profile.level = 'easy'; });
+await p.click('#play-btn', { force: true });
+await p.waitForTimeout(500);
+console.log('hint@start:', JSON.stringify(await p.textContent('#hint')));
+await p.evaluate(() => window.__herd.skip(50));
+await p.waitForTimeout(600);
+console.log('hint@50s:', JSON.stringify(await p.textContent('#hint')));
+await p.evaluate(() => window.__herd.finish && window.__herd.finish());
+await p.waitForTimeout(500);
+console.log('results:', await p.textContent('#res-sub'));
+await b.close();

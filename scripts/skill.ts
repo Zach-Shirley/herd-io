@@ -6,7 +6,7 @@ const rounds = Number(process.argv[2] || 4);
 const groups: Level[] = ['easy', 'normal', 'hard'];
 const sc: Record<string, number[]> = { easy: [], normal: [], hard: [] }, pn: Record<string, number[]> = { easy: [], normal: [], hard: [] }, pc: Record<string, number[]> = { easy: [], normal: [], hard: [] };
 for (let r = 0; r < rounds; r++) {
-  const w = createWorld({ level: 'normal', mode: 'timed', seed: 900 + r, map: (process.env.MAP as 'meadow') || 'meadow' });
+  const w = createWorld({ level: 'normal', mode: 'timed', seed: Number(process.env.SEED0 || 900) + r, map: (process.env.MAP as 'meadow') || 'meadow' });
   const skillOf = new Map<number, Level>();
   w.dogs.forEach((d, i) => { const g = groups[i % 3]; skillOf.set(i, g); d.speed = LEVELS[g].speed * (0.97 + w.rng() * 0.06); });
   while (!w.over) { w.dogs.forEach((d, i) => botThink(w, d, 1 / 60, skillOf.get(i))); step(w, 1 / 60); w.events.length = 0; }

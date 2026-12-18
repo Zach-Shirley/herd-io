@@ -30,10 +30,10 @@ export const MAPS: Record<MapId, { name: string; blurb: string }> = {
   hedges: { name: 'Hedgerows', blurb: 'Hedges to steer round' },
   ring: { name: 'Stone ring', blurb: 'Walls and narrow gaps' },
 };
-export const LEVELS: Record<Level, { bots: number; speed: number; retarget: number; aim: number; raid: number; bark: number; wolf: number; guard: number; name: string }> = {
-  easy: { name: 'Easy', bots: 20, speed: 0.66, retarget: 1.7, aim: 110, raid: 0, bark: 0.1, wolf: 0.25, guard: 0.15 },
-  normal: { name: 'Normal', bots: 30, speed: 0.88, retarget: 0.6, aim: 28, raid: 0.15, bark: 0.5, wolf: 0.6, guard: 0.5 },
-  hard: { name: 'Hard', bots: 40, speed: 1, retarget: 0.3, aim: 8, raid: 0.4, bark: 0.9, wolf: 0.95, guard: 0.9 },
+export const LEVELS: Record<Level, { bots: number; speed: number; retarget: number; aim: number; raid: number; bark: number; wolf: number; guard: number; lazy: number; name: string }> = {
+  easy: { name: 'Easy', bots: 20, speed: 0.66, retarget: 1.7, aim: 110, raid: 0, bark: 0.1, wolf: 0.25, guard: 0.15, lazy: 0.4 },
+  normal: { name: 'Normal', bots: 30, speed: 0.88, retarget: 0.6, aim: 28, raid: 0.15, bark: 0.5, wolf: 0.6, guard: 0.5, lazy: 0.1 },
+  hard: { name: 'Hard', bots: 40, speed: 1, retarget: 0.3, aim: 8, raid: 0.4, bark: 0.9, wolf: 0.95, guard: 0.9, lazy: 0 },
 };
 export const ROUND_TIME = 180;
 
@@ -438,7 +438,9 @@ export function step(w: World, dt: number): void {
       // Fences shield penned sheep: only a dog inside the pen or at its gate can spook them.
       if (home && !inPen(home, d.x, d.y) && (d.x - home.x - home.ux * (PEN_D / 2)) ** 2 + (d.y - home.y - home.uy * (PEN_D / 2)) ** 2 > 50 * 50) continue;
       const dx = px - d.x, dy = py - d.y;
-      const r = (ram ? scares[k] * 0.55 : scares[k]) * (home ? 0.7 : 1);
+      let r = (ram ? scares[k] * 0.55 : scares[k]) * (home ? 0.5 : 1);
+      // A guard bonus: while the owner stands at the gate or inside, rivals spook the fold less.
+      if (home && k !== owner[i]) { const od = dogs[owner[i]]; if (od && (od.x - home.x - home.ux * (PEN_D / 2)) ** 2 + (od.y - home.y - home.uy * (PEN_D / 2)) ** 2 < 140 * 140) r *= 0.6; }
       const d2 = dx * dx + dy * dy;
       if (d2 > r * r) continue;
       const dist = Math.sqrt(d2) || 0.01;
