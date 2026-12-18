@@ -149,7 +149,7 @@ export function botThink(w: World, d: Dog, dt: number, skill?: Level): void {
   if (ai.t <= 0) {
     ai.t = cfg.retarget * (0.8 + w.rng() * 0.4);
     // Weaker dogs now and then stand about for a moment instead of working.
-    if (ai.mode !== 'raid' && w.rng() < cfg.lazy) { ai.mode = 'idle'; ai.tx = d.x; ai.ty = d.y; ai.t = 1.2; d.mx = d.my = 0; return; }
+    if (w.rng() < cfg.lazy) { ai.mode = 'idle'; ai.tx = d.x; ai.ty = d.y; ai.t = 1.2; d.mx = d.my = 0; return; }
     const flock = pickFlock(w, d, gx, gy, w.level !== 'easy');
     const far = !flock || Math.hypot(flock.x - d.x, flock.y - d.y) > 900;
     // A rival close to our pen: stand in the gate. Spooked sheep are pushed back inside.
