@@ -96,12 +96,13 @@ for (const [name, opts] of sizes) {
   await press('#trophies [data-back]');
 
   // endless and the other levels start
-  for (const [lvl, mode] of [['easy', 'endless'], ['hard', 'timed']]) {
-    await p.evaluate(([l, m]) => { window.__herd.profile.level = l; window.__herd.profile.mode = m; }, [lvl, mode]);
+  for (const [lvl, mode, map] of [['easy', 'endless', 'meadow'], ['hard', 'timed', 'hedges'], ['normal', 'timed', 'ring']]) {
+    await p.evaluate(([l, m, mp]) => { window.__herd.profile.level = l; window.__herd.profile.mode = m; window.__herd.profile.map = mp; }, [lvl, mode, map]);
     await press('#play-btn');
     await h(() => window.__herd.skip(20));
-    const info = await h(() => ({ dogs: window.__herd.world.dogs.length, n: window.__herd.world.n, mode: window.__herd.world.mode }));
-    check(info.mode === mode && info.dogs === (lvl === 'easy' ? 21 : 41), `${name}: ${lvl}/${mode} starts (${info.dogs} dogs, ${info.n} sheep)`);
+    const info = await h(() => ({ dogs: window.__herd.world.dogs.length, n: window.__herd.world.n, mode: window.__herd.world.mode, map: window.__herd.world.map, walls: window.__herd.world.walls.length }));
+    check(info.mode === mode && info.map === map && info.dogs === (lvl === 'easy' ? 21 : lvl === 'hard' ? 41 : 31), `${name}: ${lvl}/${mode}/${map} starts (${info.dogs} dogs, ${info.n} sheep, ${info.walls} walls)`);
+    if (name === 'phone' && map !== 'meadow') { await p.evaluate(() => { const w = window.__herd.world; const d = w.dogs[0]; window.__herd.cam.x = 1300; window.__herd.cam.y = 1300; d.x = 1300; d.y = 1300; }); await p.waitForTimeout(400); await p.screenshot({ path: `test-shots/${name}-${map}.png` }); }
     await press('#pause-btn'); await press('#quit-btn');
   }
 

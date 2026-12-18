@@ -8,6 +8,7 @@ You are a sheepdog on a big pasture. Push flocks into your pen to score them, an
 
 - **The twist: panic is catching.** A frightened sheep spooks its neighbours and passes on the direction it is running, so one bark can start a stampede that is hard to steer. Calm sheep herd tightly; stampeding ones overshoot. Hills tilt the ground, so loose sheep slowly drift downhill.
 - **20, 30 or 40 bot dogs** on Easy, Normal and Hard, with 250 to 490 sheep. Bots differ in speed, aim, how often they bark and how willing they are to raid.
+- **Three maps:** the open Meadow, Hedgerows (hedges to steer round) and the Stone ring (walls with narrow gaps).
 - **Rams** are stubborn and worth three. **Night** brings wolves that eat loose sheep until you chase them off.
 - **Timed rounds** (3:00) or **Endless**.
 - Live leaderboard, minimap, 12 trophies that unlock dog coats and collars.

@@ -1,5 +1,5 @@
 import './style.css';
-import { createWorld, step, standings, scorePens, LEVELS, ROUND_TIME, BARK_COOLDOWN, SIZE, PEN_D, DOG_SPEED, type Level, type Mode, type World, type Event } from './sim';
+import { newAi, createWorld, step, standings, scorePens, LEVELS, MAPS, type MapId, ROUND_TIME, BARK_COOLDOWN, SIZE, PEN_D, DOG_SPEED, type Level, type Mode, type World, type Event } from './sim';
 import { botThink } from './bots';
 import { Scene, drawDog, COAT_SWATCH } from './render';
 import { isMuted, setMuted, sounds } from './audio';
@@ -35,7 +35,7 @@ rt = fresh();
 let newlyUnlocked: string[] = [];
 
 function startWorld(level: Level, mode: Mode, demo = false) {
-  world = createWorld({ level, mode, look: { coat: lookCoat, collar: lookCollar }, name: 'You', seed: demo ? 7 : undefined });
+  world = createWorld({ level, mode, map: demo ? 'meadow' : profile.map, look: { coat: lookCoat, collar: lookCollar }, name: 'You', seed: demo ? 7 : undefined });
   rt = fresh();
   newlyUnlocked = [];
   lastFlock = null;
@@ -117,6 +117,11 @@ const overlays = ['menu', 'wardrobe', 'trophies', 'paused', 'results'];
 function show(id: string | null) { for (const o of overlays) $(o).hidden = o !== id; }
 const LEVEL_KEYS: Level[] = ['easy', 'normal', 'hard'];
 
+/** Best result for a setting. Older saves kept one per level, which was the Meadow. */
+function bestOf(mode: Mode, level: Level, map: MapId): number {
+  return profile.best[`${mode}-${level}-${map}`] ?? (map === 'meadow' ? profile.best[`${mode}-${level}`] : undefined) ?? 0;
+}
+
 function segments() {
   $('level-seg').replaceChildren(...LEVEL_KEYS.map(l => {
     const b = document.createElement('button');
@@ -132,7 +137,14 @@ function segments() {
     b.addEventListener('click', () => { profile.mode = m; saveProfile(profile); segments(); });
     return b;
   }));
-  const best = profile.best[`${profile.mode}-${profile.level}`];
+  $('map-seg').replaceChildren(...(Object.keys(MAPS) as MapId[]).map(m => {
+    const b = document.createElement('button');
+    b.textContent = MAPS[m].name;
+    b.setAttribute('aria-pressed', String(profile.map === m));
+    b.addEventListener('click', () => { profile.map = m; saveProfile(profile); segments(); });
+    return b;
+  }));
+  const best = bestOf(profile.mode, profile.level, profile.map);
   $('best').textContent = best ? (profile.mode === 'timed' ? `Best score here: ${best} sheep` : `Best peak here: ${best} sheep`) : '';
   $('trophy-count').textContent = `${Object.keys(profile.unlocked).length}/${ACHIEVEMENTS.length}`;
 }
@@ -298,14 +310,14 @@ function finish(timedEnd = false) {
     if (rank === 1) { profile.wins++; unlock('round_win'); if (world.level === 'hard') unlock('hard_win'); }
   }
   if (profile.rounds >= 10) unlock('veteran');
-  const key = `${world.mode}-${world.level}`;
+  const key = `${world.mode}-${world.level}-${world.map}`;
   const value = world.mode === 'timed' ? mine : rt.maxPen;
-  if (value > (profile.best[key] ?? 0)) profile.best[key] = value;
+  if (value > bestOf(world.mode, world.level, world.map)) profile.best[key] = value;
   saveProfile(profile);
   if (rank === 1 && world.mode === 'timed') sounds.win(); else sounds.end();
 
   $('res-title').textContent = world.mode === 'timed' ? (rank === 1 ? 'You won!' : `You finished ${ordinal(rank)}`) : 'Round ended';
-  $('res-sub').textContent = `${LEVELS[world.level].name} · ${world.dogs.length - 1} rival dogs · ${mine} sheep in your pen`;
+  $('res-sub').textContent = `${LEVELS[world.level].name} · ${MAPS[world.map].name} · ${world.dogs.length - 1} rival dogs · ${mine} sheep in your pen`;
   const rows: string[] = [];
   const top = st.slice(0, 8);
   top.forEach((s, i) => rows.push(`<li class="${s.dog.isPlayer ? 'me' : ''}"><b>${i + 1}</b><span>${s.dog.name}</span><b>${s.score}</b></li>`));
@@ -406,6 +418,7 @@ let fpsAcc = 0, fpsN = 0;
   get world() { return world; }, get state() { return state; }, get fps() { return fpsN ? 1000 / (fpsAcc / fpsN) : 0; },
   start, finish, profile, cam, scene, botThink, step,
   set autopilot(v: boolean) { autopilot = v; },
+  newAi,
   /** Runs the simulation ahead without drawing, as if `seconds` had passed. */
   skip(seconds: number) {
     for (let t = 0; t < seconds * 60 && state === 'play'; t++) {

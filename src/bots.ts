@@ -15,6 +15,11 @@ function wallDist(s: [number, number, number, number], x: number, y: number): nu
 
 /** True if walking from here to there would cut through a fence or run into one. */
 function blockedWay(w: World, x: number, y: number, ex: number, ey: number): boolean {
+  for (const s of w.walls) {
+    if (cross(x, y, ex, ey, s[0], s[1], s[2], s[3])) return true;
+    const end = wallDist(s, ex, ey);
+    if (end < 15 && end < wallDist(s, x, y) - 2) return true;
+  }
   for (const p of w.pens) {
     if ((p.x - x) ** 2 + (p.y - y) ** 2 > 330 * 330) continue;
     for (const s of p.walls) {

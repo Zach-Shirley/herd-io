@@ -205,6 +205,16 @@ export class Scene {
       for (const sgn of [-1, 1]) { g.beginPath(); g.arc(gx - p.uy * sgn * (GATE_VISUAL / 2), gy + p.ux * sgn * (GATE_VISUAL / 2), 7, 0, 6.283); g.fill(); }
     }
 
+    // loose walls: hedges or stone
+    g.lineCap = 'round';
+    for (const s of w.walls) {
+      const hedge = w.map === 'hedges';
+      g.strokeStyle = hedge ? '#1d4a22' : '#5c5f66'; g.lineWidth = hedge ? 18 : 15;
+      g.beginPath(); g.moveTo(s[0], s[1]); g.lineTo(s[2], s[3]); g.stroke();
+      g.strokeStyle = hedge ? '#3f8a3a' : '#9a9da6'; g.lineWidth = hedge ? 11 : 8;
+      g.beginPath(); g.moveTo(s[0], s[1]); g.lineTo(s[2], s[3]); g.stroke();
+    }
+
     // sheep (feet-first: lower on screen drawn later)
     const wob = now * 0.006;
     for (let i = 0; i < w.n; i++) {

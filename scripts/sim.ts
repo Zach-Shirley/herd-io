@@ -11,7 +11,7 @@ for (const level of (only ? [only] : ['easy', 'normal', 'hard']) as Level[]) {
   const list: number[] = [];
   let tops = 0, meds = 0, zeros = 0, dogs = 0, steals = 0, enters = 0, frac = 0, cost = 0, steps = 0;
   for (let r = 0; r < rounds; r++) {
-    const w = createWorld({ level, mode: 'timed', seed: 500 + r });
+    const w = createWorld({ level, mode: 'timed', seed: 500 + r, map: (process.env.MAP as 'meadow') || 'meadow' });
     w.dogs[0].speed = skill === 'hard' ? 1 : skill === 'normal' ? 0.88 : 0.72;
     while (!w.over) {
       const t0 = performance.now();

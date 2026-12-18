@@ -1,5 +1,5 @@
 // The player's profile: unlocked cosmetics, achievements and lifetime numbers.
-import type { Level, Mode } from './sim';
+import type { Level, MapId, Mode } from './sim';
 
 export interface Achievement { id: string; name: string; desc: string; coat?: string; collar?: string }
 export const ACHIEVEMENTS: Achievement[] = [
@@ -28,12 +28,13 @@ export interface Profile {
   best: Record<string, number>;
   level: Level;
   mode: Mode;
+  map: MapId;
   seenHints: Record<string, boolean>;
 }
 
 const KEY = 'herd-io.profile';
 export function loadProfile(): Profile {
-  const base: Profile = { v: 1, coat: 'border', collar: 'plain', unlocked: {}, rounds: 0, wins: 0, totalPenned: 0, best: {}, level: 'normal', mode: 'timed', seenHints: {} };
+  const base: Profile = { v: 1, coat: 'border', collar: 'plain', unlocked: {}, rounds: 0, wins: 0, totalPenned: 0, best: {}, level: 'normal', mode: 'timed', map: 'meadow', seenHints: {} };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && typeof raw === 'object') return { ...base, ...raw, unlocked: { ...raw.unlocked }, best: { ...raw.best }, seenHints: { ...raw.seenHints } };

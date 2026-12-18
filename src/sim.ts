@@ -24,6 +24,12 @@ const GRID = Math.ceil(SIZE / CELL);
 
 export type Level = 'easy' | 'normal' | 'hard';
 export type Mode = 'timed' | 'endless';
+export type MapId = 'meadow' | 'hedges' | 'ring';
+export const MAPS: Record<MapId, { name: string; blurb: string }> = {
+  meadow: { name: 'Meadow', blurb: 'Open grass' },
+  hedges: { name: 'Hedgerows', blurb: 'Hedges to steer round' },
+  ring: { name: 'Stone ring', blurb: 'Walls and narrow gaps' },
+};
 export const LEVELS: Record<Level, { bots: number; speed: number; retarget: number; aim: number; raid: number; bark: number; wolf: number; guard: number; name: string }> = {
   easy: { name: 'Easy', bots: 20, speed: 0.72, retarget: 1.3, aim: 70, raid: 0, bark: 0.15, wolf: 0.25, guard: 0.15 },
   normal: { name: 'Normal', bots: 30, speed: 0.88, retarget: 0.6, aim: 28, raid: 0.15, bark: 0.5, wolf: 0.6, guard: 0.5 },
@@ -112,6 +118,9 @@ export interface World {
   respawn: Float32Array;
   dogs: Dog[];
   pens: Pen[];
+  /** Loose walls and hedges that block sheep, dogs and wolves: x1, y1, x2, y2. */
+  walls: [number, number, number, number][];
+  map: MapId;
   wolves: Wolf[];
   night: boolean;
   dark: number;
@@ -167,7 +176,7 @@ export function penLayout(n: number, rng: Rng): { x: number; y: number }[] {
   return out;
 }
 
-export interface Options { level: Level; mode: Mode; seed?: number; look?: Look; name?: string; /** Test knob: number of bot dogs, instead of the level's usual. */ bots?: number }
+export interface Options { level: Level; mode: Mode; map?: MapId; seed?: number; look?: Look; name?: string; /** Test knob: number of bot dogs, instead of the level's usual. */ bots?: number }
 
 export function newAi(): Ai {
   return { t: 0, tx: 0, ty: 0, mode: 'idle', stage: 0, raidPen: -1, stuckT: 0, lx: 0, ly: 0, escape: 0, ban: new Map(), fx: 0, fy: 0, fDist: 0, fT: 0, cool: 0, escAngle: 0, stuck: 0, side: 1 };
@@ -206,9 +215,10 @@ export function createWorld(o: Options): World {
     x: new Float32Array(total), y: new Float32Array(total), vx: new Float32Array(total), vy: new Float32Array(total),
     panic: new Float32Array(total), kind: new Uint8Array(total), alive: new Uint8Array(total).fill(1),
     owner: new Int16Array(total).fill(-1), prevPen: new Int16Array(total).fill(-1), prevT: new Float32Array(total), enterT: new Float32Array(total), lastIn: new Int16Array(total).fill(-1),
-    respawn: new Float32Array(total), dogs, pens, wolves: [], night: false, dark: 0, nights: 0, events: [],
+    respawn: new Float32Array(total), dogs, pens, walls: [], map: o.map ?? 'meadow', wolves: [], night: false, dark: 0, nights: 0, events: [],
     head: new Int32Array(GRID * GRID), next: new Int32Array(total), tick: 0,
   };
+  w.walls = buildWalls(w);
   // Flocks of 6-16 on open ground.
   let i = 0;
   while (i < total) {
@@ -221,6 +231,43 @@ export function createWorld(o: Options): World {
     }
   }
   return w;
+}
+
+/** Distance from a point to a segment. */
+function segDist(s: [number, number, number, number], x: number, y: number): number {
+  const dx = s[2] - s[0], dy = s[3] - s[1];
+  let t = ((x - s[0]) * dx + (y - s[1]) * dy) / (dx * dx + dy * dy);
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return Math.hypot(x - (s[0] + dx * t), y - (s[1] + dy * t));
+}
+
+function buildWalls(w: World): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  const clear = (s: [number, number, number, number]) =>
+    w.pens.every(p => segDist(s, p.x, p.y) > 215) && out.every(o => segDist(o, s[0], s[1]) > 60 && segDist(o, s[2], s[3]) > 60 && segDist(s, o[0], o[1]) > 60 && segDist(s, o[2], o[3]) > 60);
+  if (w.map === 'hedges') {
+    for (let tries = 0; tries < 400 && out.length < 12; tries++) {
+      const a = w.rng() * 6.283, r = Math.sqrt(w.rng()) * 1000;
+      const cx = CENTER + Math.cos(a) * r, cy = CENTER + Math.sin(a) * r;
+      const th = w.rng() * 3.1416, len = 170 + w.rng() * 170;
+      const s: [number, number, number, number] = [cx - Math.cos(th) * len / 2, cy - Math.sin(th) * len / 2, cx + Math.cos(th) * len / 2, cy + Math.sin(th) * len / 2];
+      if (clear(s)) out.push(s);
+    }
+  } else if (w.map === 'ring') {
+    // A broken ring of stone round the middle, eight arcs with gaps between, plus four stubs.
+    const R = 330, n = 8;
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * 6.283 + 0.17, a1 = ((k + 1) / n) * 6.283 - 0.17;
+      const s: [number, number, number, number] = [CENTER + Math.cos(a0) * R, CENTER + Math.sin(a0) * R, CENTER + Math.cos(a1) * R, CENTER + Math.sin(a1) * R];
+      out.push(s);
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * 6.283 + 0.78;
+      const s: [number, number, number, number] = [CENTER + Math.cos(a) * 520, CENTER + Math.sin(a) * 520, CENTER + Math.cos(a) * 740, CENTER + Math.sin(a) * 740];
+      if (w.pens.every(p => segDist(s, p.x, p.y) > 215)) out.push(s);
+    }
+  }
+  return out;
 }
 
 function nearPen(w: World, x: number, y: number, pad: number): boolean {
@@ -314,6 +361,7 @@ export function step(w: World, dt: number): void {
       if ((p.x - d.x) ** 2 + (p.y - d.y) ** 2 > 190 * 190) continue;
       for (const s of p.walls) if (wallPush(d.x, d.y, DOG_R, s, tmp)) { d.x += tmp[0]; d.y += tmp[1]; }
     }
+    for (const s of w.walls) if (wallPush(d.x, d.y, DOG_R, s, tmp)) { d.x += tmp[0]; d.y += tmp[1]; }
     d.x = d.x < 20 ? 20 : d.x > SIZE - 20 ? SIZE - 20 : d.x;
     d.y = d.y < 20 ? 20 : d.y > SIZE - 20 ? SIZE - 20 : d.y;
   }
@@ -447,6 +495,15 @@ export function step(w: World, dt: number): void {
         }
       }
     }
+    for (const s of w.walls) {
+      if (wallPush(nx, ny, SHEEP_R, s, tmp)) {
+        nx += tmp[0]; ny += tmp[1];
+        const l = Math.hypot(tmp[0], tmp[1]) || 1;
+        const nxn = tmp[0] / l, nyn = tmp[1] / l;
+        const vn = vx[i] * nxn + vy[i] * nyn;
+        if (vn < 0) { vx[i] -= vn * nxn; vy[i] -= vn * nyn; }
+      }
+    }
     if (nx < 12) { nx = 12; vx[i] = Math.abs(vx[i]); } else if (nx > SIZE - 12) { nx = SIZE - 12; vx[i] = -Math.abs(vx[i]); }
     if (ny < 12) { ny = 12; vy[i] = Math.abs(vy[i]); } else if (ny > SIZE - 12) { ny = SIZE - 12; vy[i] = -Math.abs(vy[i]); }
     x[i] = nx; y[i] = ny;
@@ -530,6 +587,7 @@ export function step(w: World, dt: number): void {
     wf.vx += ((tx / m) * speed - wf.vx) * Math.min(1, dt * 5);
     wf.vy += ((ty / m) * speed - wf.vy) * Math.min(1, dt * 5);
     wf.x += wf.vx * dt; wf.y += wf.vy * dt;
+    for (const s of w.walls) if (wallPush(wf.x, wf.y, 13, s, tmp)) { wf.x += tmp[0]; wf.y += tmp[1]; }
     // Pens are safe: wolves cannot get through the fences.
     for (const p of pens) {
       if ((p.x - wf.x) ** 2 + (p.y - wf.y) ** 2 > 200 * 200) continue;
