@@ -61,6 +61,9 @@ export interface Ai {
   stuckT: number;
   lx: number; ly: number;
   escape: number;
+  /** Sheep this dog has given up on for now (index to time until which it is ignored). */
+  ban: Map<number, number>;
+  fx: number; fy: number; fDist: number; fT: number;
   cool: number;
   escAngle: number;
   stuck: number;
@@ -167,7 +170,7 @@ export function penLayout(n: number, rng: Rng): { x: number; y: number }[] {
 export interface Options { level: Level; mode: Mode; seed?: number; look?: Look; name?: string; /** Test knob: number of bot dogs, instead of the level's usual. */ bots?: number }
 
 export function newAi(): Ai {
-  return { t: 0, tx: 0, ty: 0, mode: 'idle', stage: 0, raidPen: -1, stuckT: 0, lx: 0, ly: 0, escape: 0, cool: 0, escAngle: 0, stuck: 0, side: 1 };
+  return { t: 0, tx: 0, ty: 0, mode: 'idle', stage: 0, raidPen: -1, stuckT: 0, lx: 0, ly: 0, escape: 0, ban: new Map(), fx: 0, fy: 0, fDist: 0, fT: 0, cool: 0, escAngle: 0, stuck: 0, side: 1 };
 }
 
 export function createWorld(o: Options): World {
@@ -418,7 +421,7 @@ export function step(w: World, dt: number): void {
       if (panic[i] < 0.25) { ax += (p.x - px) * 0.5; ay += (p.y - py) * 0.5; }
     } else {
       slope(px, py, grad);
-      ax -= grad[0] * 4200; ay -= grad[1] * 4200;
+      ax -= grad[0] * 1800; ay -= grad[1] * 1800;
     }
 
     vx[i] += ax * dt; vy[i] += ay * dt;

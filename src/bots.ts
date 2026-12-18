@@ -66,6 +66,7 @@ function pickFlock(w: World, d: Dog, gx: number, gy: number, sharp: boolean) {
   let best = -1, bs = 1e12;
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i] || w.owner[i] >= 0) continue;
+    if ((d.ai.ban.get(i) ?? 0) > w.time) continue;
     const dd = Math.hypot(w.x[i] - d.x, w.y[i] - d.y);
     let s = dd + (sharp ? Math.hypot(w.x[i] - gx, w.y[i] - gy) * 0.4 : 0);
     if (s >= bs) continue;
@@ -73,7 +74,7 @@ function pickFlock(w: World, d: Dog, gx: number, gy: number, sharp: boolean) {
     for (const o of w.dogs) {
       if (o === d) continue;
       const od = Math.hypot(w.x[i] - o.x, w.y[i] - o.y);
-      if (od < 380 && od < dd + 120) s += 700;
+      if (od < 380 && od < dd + 120) s += 450;
     }
     if (s < bs) { bs = s; best = i; }
   }
@@ -96,7 +97,7 @@ function pickFlock(w: World, d: Dog, gx: number, gy: number, sharp: boolean) {
     const dd = Math.hypot(w.x[i] - cx, w.y[i] - cy);
     if (dd > far) { far = dd; sx = w.x[i]; sy = w.y[i]; }
   }
-  return { x: cx, y: cy, n: core.length, sx, sy, far, rams: core.length === 1 && w.kind[core[0]] === 1 };
+  return { x: cx, y: cy, n: core.length, sx, sy, far, rams: core.length === 1 && w.kind[core[0]] === 1, group };
 }
 
 function pickRaid(w: World, d: Dog): number {
@@ -164,6 +165,19 @@ export function botThink(w: World, d: Dog, dt: number, skill?: Level): void {
     if (cfg.raid > 0 && ai.cool <= 0 && (far ? w.rng() < cfg.raid * 0.15 : w.rng() < cfg.raid * 0.01)) {
       const target = pickRaid(w, d);
       if (target >= 0) { ai.mode = 'raid'; ai.raidPen = target; ai.stage = 0; ai.t = 16; ai.cool = 45 - cfg.raid * 25; return; }
+    }
+    // Give up on a flock that has not come closer to the gate for a while (pinned on an edge,
+    // stuck behind fences, or simply too stubborn) and try another.
+    if (flock) {
+      const gd = Math.hypot(flock.x - gx, flock.y - gy);
+      if (Math.hypot(flock.x - ai.fx, flock.y - ai.fy) > 220) { ai.fx = flock.x; ai.fy = flock.y; ai.fDist = gd; ai.fT = w.time; }
+      else if (gd < ai.fDist - 70) { ai.fx = flock.x; ai.fy = flock.y; ai.fDist = gd; ai.fT = w.time; }
+      else if (w.time - ai.fT > 14 && gd > 300) {
+        for (const i of flock.group) ai.ban.set(i, w.time + 35);
+        ai.fT = w.time; ai.fDist = 1e9;
+        ai.t = 0;
+        return;
+      }
     }
     if (!flock) { ai.mode = 'idle'; ai.tx = gx + pen.ux * 160; ai.ty = gy + pen.uy * 160; }
     else {
