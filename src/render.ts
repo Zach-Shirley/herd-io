@@ -2,7 +2,7 @@ import { CENTER, GATE_VISUAL, PEN_D, PEN_W, SIZE, heightAt, inPen, type Dog, typ
 
 // ---------- terrain, painted once ----------
 export function makeTerrain(): HTMLCanvasElement {
-  const N = 768;
+  const N = 1280;
   const c = document.createElement('canvas');
   c.width = c.height = N;
   const g = c.getContext('2d')!;
@@ -185,8 +185,9 @@ export class Scene {
     const sx0 = Math.max(0, vx0), sy0 = Math.max(0, vy0), sx1 = Math.min(SIZE, vx1), sy1 = Math.min(SIZE, vy1);
     if (sx1 > sx0 && sy1 > sy0) {
       const f = this.terrain.width / SIZE;
-      g.imageSmoothingEnabled = true;
+      g.imageSmoothingEnabled = false;   // the terrain is rendered near screen resolution; smoothing it costs ~9 ms per frame
       g.drawImage(this.terrain, sx0 * f, sy0 * f, (sx1 - sx0) * f, (sy1 - sy0) * f, sx0, sy0, sx1 - sx0, sy1 - sy0);
+      g.imageSmoothingEnabled = true;
       if (this.grassPattern && cam.k > 0.85) { g.globalAlpha = 0.5; g.fillStyle = this.grassPattern; g.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0); g.globalAlpha = 1; }
     }
     g.strokeStyle = '#4a3a22'; g.lineWidth = 10;

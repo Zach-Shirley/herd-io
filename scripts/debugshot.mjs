@@ -1,0 +1,10 @@
+import { createRequire } from 'node:module';
+const { chromium } = createRequire('C:/Users/Owner/AppData/Roaming/npm/')('playwright');
+const b = await chromium.launch({ args: ['--mute-audio'] });
+const p = await (await b.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage();
+const t0 = Date.now();
+await p.goto('http://127.0.0.1:5452/'); await p.waitForSelector('#menu:not([hidden])');
+console.log('menu ready ms', Date.now() - t0);
+await p.click('#play-btn', { force: true }).catch(() => p.tap('#play-btn')); await p.waitForTimeout(1500);
+await p.screenshot({ path: 'C:/Users/Owner/AppData/Local/Temp/claude/s/663475505146/scratchpad/terr.png' });
+await b.close();
