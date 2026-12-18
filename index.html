@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Herd.io</title>
+<meta name="description" content="Be a sheepdog. Herd the flock into your pen, raid rival pens, and beat the other dogs. Bots only, no sign-in.">
+<meta name="theme-color" content="#16301d">
+<meta property="og:title" content="Herd.io">
+<meta property="og:description" content="Herd sheep into your pen and raid your rivals. Hundreds of sheep, 20 to 40 bot dogs.">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon-192.png">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <div class="tl">
+    <div class="chip"><b id="clock">3:00</b></div>
+    <div class="chip pen"><span>Your pen</span><b id="mine">0</b></div>
+    <canvas id="mini" width="132" height="132"></canvas>
+  </div>
+  <div class="tr">
+    <button class="icon" id="mute-btn" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+    <button class="icon" id="pause-btn" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+    <ol id="lb"></ol>
+  </div>
+  <div id="hint"></div>
+  <div id="toast"></div>
+  <div id="night">Night falls. Wolves!</div>
+  <div id="stick" hidden><i></i></div>
+  <button id="bark" aria-label="Bark"><svg viewBox="0 0 24 24"><path d="M3 11l8-5v12l-8-5zM14 8c2 2 2 6 0 8M17 5c4 4 4 10 0 14"/></svg><span>Bark</span><em></em></button>
+</div>
+
+<div class="overlay" id="menu">
+  <div class="panel">
+    <h1>Herd<span>.io</span></h1>
+    <p class="sub">Push sheep into your pen. Raid your rivals. Sheep panic is catching.</p>
+    <div class="seg" id="level-seg" role="group" aria-label="Difficulty"></div>
+    <div class="seg" id="mode-seg" role="group" aria-label="Mode"></div>
+    <p class="best" id="best"></p>
+    <button class="btn primary big" id="play-btn">Play</button>
+    <div class="row">
+      <button class="btn" id="dog-btn">Your dog</button>
+      <button class="btn" id="trophy-btn">Trophies <small id="trophy-count"></small></button>
+    </div>
+    <p class="keys">Drag to steer, bark button to scare far. On a computer: WASD or hold the mouse, Space to bark.</p>
+  </div>
+</div>
+
+<div class="overlay" id="wardrobe" hidden>
+  <div class="panel">
+    <h2>Your dog</h2>
+    <canvas id="preview" width="240" height="150"></canvas>
+    <h3>Coat</h3><div class="grid" id="coats"></div>
+    <h3>Collar</h3><div class="grid" id="collars"></div>
+    <p class="sub" id="lock-note"></p>
+    <button class="btn primary wide" data-back>Done</button>
+  </div>
+</div>
+
+<div class="overlay" id="trophies" hidden>
+  <div class="panel">
+    <h2>Trophies</h2>
+    <ul id="trophy-list"></ul>
+    <button class="btn primary wide" data-back>Done</button>
+  </div>
+</div>
+
+<div class="overlay" id="paused" hidden>
+  <div class="panel">
+    <h2>Paused</h2>
+    <button class="btn primary wide" id="resume-btn">Resume</button>
+    <button class="btn wide" id="restart-btn">Restart</button>
+    <button class="btn wide" id="finish-btn">End round</button>
+    <button class="btn wide" id="quit-btn">Menu</button>
+  </div>
+</div>
+
+<div class="overlay" id="results" hidden>
+  <div class="panel">
+    <h2 id="res-title">Round over</h2>
+    <p class="sub" id="res-sub"></p>
+    <ol id="res-board"></ol>
+    <div id="res-stats"></div>
+    <div id="res-unlocks"></div>
+    <button class="btn primary wide" id="again-btn">Play again</button>
+    <button class="btn wide" id="menu-btn">Menu</button>
+  </div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
