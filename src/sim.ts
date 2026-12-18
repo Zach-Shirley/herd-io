@@ -31,7 +31,7 @@ export const MAPS: Record<MapId, { name: string; blurb: string }> = {
   ring: { name: 'Stone ring', blurb: 'Walls and narrow gaps' },
 };
 export const LEVELS: Record<Level, { bots: number; speed: number; retarget: number; aim: number; raid: number; bark: number; wolf: number; guard: number; name: string }> = {
-  easy: { name: 'Easy', bots: 20, speed: 0.72, retarget: 1.3, aim: 70, raid: 0, bark: 0.15, wolf: 0.25, guard: 0.15 },
+  easy: { name: 'Easy', bots: 20, speed: 0.66, retarget: 1.7, aim: 110, raid: 0, bark: 0.1, wolf: 0.25, guard: 0.15 },
   normal: { name: 'Normal', bots: 30, speed: 0.88, retarget: 0.6, aim: 28, raid: 0.15, bark: 0.5, wolf: 0.6, guard: 0.5 },
   hard: { name: 'Hard', bots: 40, speed: 1, retarget: 0.3, aim: 8, raid: 0.4, bark: 0.9, wolf: 0.95, guard: 0.9 },
 };
@@ -409,6 +409,8 @@ export function step(w: World, dt: number): void {
           if (d2 > 4900) continue;
           const d = Math.sqrt(d2) || 0.01;
           if (d < 17) { const f = (1 - d / 17); sepX -= (dx / d) * f; sepY -= (dy / d) * f; }
+          // A fence keeps a fold apart from the flock outside: no pulling, no shared panic across it.
+          if (owner[j] !== owner[i]) continue;
           if (d < 70) { cohX += dx; cohY += dy; cohN++; }
           if (panic[j] > 0.35 && d < 55 && !ram) {
             // The stampede: panic spreads to neighbours, who also pick up the direction of travel.
@@ -434,9 +436,9 @@ export function step(w: World, dt: number): void {
     for (let k = 0; k < nd; k++) {
       const d = dogs[k];
       // Fences shield penned sheep: only a dog inside the pen or at its gate can spook them.
-      if (home && !inPen(home, d.x, d.y) && (d.x - home.x - home.ux * (PEN_D / 2)) ** 2 + (d.y - home.y - home.uy * (PEN_D / 2)) ** 2 > 100 * 100) continue;
+      if (home && !inPen(home, d.x, d.y) && (d.x - home.x - home.ux * (PEN_D / 2)) ** 2 + (d.y - home.y - home.uy * (PEN_D / 2)) ** 2 > 50 * 50) continue;
       const dx = px - d.x, dy = py - d.y;
-      const r = ram ? scares[k] * 0.55 : scares[k];
+      const r = (ram ? scares[k] * 0.55 : scares[k]) * (home ? 0.7 : 1);
       const d2 = dx * dx + dy * dy;
       if (d2 > r * r) continue;
       const dist = Math.sqrt(d2) || 0.01;

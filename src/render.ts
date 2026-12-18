@@ -64,15 +64,35 @@ function wool(g: CanvasRenderingContext2D, base: string, shade: string, r: numbe
     g.beginPath(); g.arc(dx * r * 0.7, dy * r * 0.7, rr * r * 0.62, 0, 6.283); g.fill();
   }
 }
-export const SPRITES = (() => {
-  const S = 48;
-  return {
-    calm: sprite(g => wool(g, '#fbf8ee', '#b9b6a4', 15), S),
-    panic: sprite(g => wool(g, '#fff0e2', '#d1a690', 15), S),
-    ram: sprite(g => { wool(g, '#9a9a9a', '#5c5c5c', 17); g.strokeStyle = '#d8c9a0'; g.lineWidth = 3.2; g.lineCap = 'round'; g.beginPath(); g.arc(-12, -6, 6, 0.5, 4.8); g.stroke(); g.beginPath(); g.arc(12, -6, 6, -1.7, 2.6); g.stroke(); }, S),
-    ramPanic: sprite(g => { wool(g, '#b09c98', '#6a5a58', 17); g.strokeStyle = '#d8c9a0'; g.lineWidth = 3.2; g.lineCap = 'round'; g.beginPath(); g.arc(-12, -6, 6, 0.5, 4.8); g.stroke(); g.beginPath(); g.arc(12, -6, 6, -1.7, 2.6); g.stroke(); }, S),
-  };
-})();
+// Each sheep sprite has its head baked in, one per heading (16 of them), so a sheep is one drawImage.
+const HEADINGS = 16;
+type Kind = 'calm' | 'panic' | 'ram' | 'ramPanic';
+function baseDraw(kind: Kind, g: CanvasRenderingContext2D) {
+  if (kind === 'calm') wool(g, '#fbf8ee', '#b9b6a4', 15);
+  else if (kind === 'panic') wool(g, '#fff0e2', '#d1a690', 15);
+  else {
+    wool(g, kind === 'ram' ? '#9a9a9a' : '#b09c98', kind === 'ram' ? '#5c5c5c' : '#6a5a58', 17);
+    g.strokeStyle = '#d8c9a0'; g.lineWidth = 3.2; g.lineCap = 'round';
+    g.beginPath(); g.arc(-12, -6, 6, 0.5, 4.8); g.stroke(); g.beginPath(); g.arc(12, -6, 6, -1.7, 2.6); g.stroke();
+  }
+}
+function headed(kind: Kind): HTMLCanvasElement[] {
+  const ram = kind === 'ram' || kind === 'ramPanic';
+  const k = 48 / (ram ? 26 : 22);   // sprite pixels per world unit
+  const out: HTMLCanvasElement[] = [];
+  for (let h = 0; h < HEADINGS; h++) {
+    const a = (h / HEADINGS) * 6.283185;
+    out.push(sprite(g => {
+      baseDraw(kind, g);
+      g.fillStyle = ram ? '#2f2a2a' : '#3b3430';
+      g.beginPath(); g.arc(Math.cos(a) * 8 * k, Math.sin(a) * 8 * k, (ram ? 4.4 : 3.8) * k, 0, 6.283); g.fill();
+    }, 48));
+  }
+  return out;
+}
+export const SPRITES: Record<Kind, HTMLCanvasElement[]> = {
+  calm: headed('calm'), panic: headed('panic'), ram: headed('ram'), ramPanic: headed('ramPanic'),
+};
 
 const COAT: Record<string, { body: string; mark: string; ear: string }> = {
   border: { body: '#25252d', mark: '#f4f1ea', ear: '#15151b' },
@@ -225,15 +245,11 @@ export class Scene {
       const x = w.x[i], y = w.y[i];
       if (x < vx0 - 30 || x > vx1 + 30 || y < vy0 - 30 || y > vy1 + 30) continue;
       const ram = w.kind[i] === 1, pan = w.panic[i] > 0.35;
-      const spr = ram ? (pan ? SPRITES.ramPanic : SPRITES.ram) : (pan ? SPRITES.panic : SPRITES.calm);
-      const bob = pan ? Math.sin(wob * 3 + i) * 1.6 : 0;
+      const set = ram ? (pan ? SPRITES.ramPanic : SPRITES.ram) : (pan ? SPRITES.panic : SPRITES.calm);
+      const vx = w.vx[i], vy = w.vy[i];
+      const h = vx * vx + vy * vy > 16 ? Math.round(Math.atan2(vy, vx) / 6.283185 * HEADINGS + HEADINGS) % HEADINGS : (i * 5) % HEADINGS;
       const s = ram ? 26 : 22;
-      g.drawImage(spr, x - s / 2, y - s / 2 + bob, s, s);
-      // head, pointing the way the sheep is going
-      const sp = Math.hypot(w.vx[i], w.vy[i]);
-      const hx = sp > 4 ? w.vx[i] / sp : ((i * 7) % 5 - 2) * 0.4, hy = sp > 4 ? w.vy[i] / sp : 0.6;
-      g.fillStyle = ram ? '#2f2a2a' : '#3b3430';
-      g.beginPath(); g.arc(x + hx * 8, y + hy * 8 + bob, ram ? 4.4 : 3.8, 0, 6.283); g.fill();
+      g.drawImage(set[h], x - s / 2, y - s / 2 + (pan ? Math.sin(wob * 3 + i) * 1.6 : 0), s, s);
     }
 
     // wolves
