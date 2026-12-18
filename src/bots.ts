@@ -1,5 +1,5 @@
 // Bot dogs. Each one gathers loose flocks towards its own gate, and the braver ones raid rival pens.
-import { CENTER, LEVELS, PEN_D, SIZE, inPen, type Dog, type World } from './sim';
+import { CENTER, LEVELS, PEN_D, SIZE, inPen, type Dog, type Level, type World } from './sim';
 
 const cross = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number) => {
   const d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
@@ -67,22 +67,42 @@ function pickFlock(w: World, d: Dog, gx: number, gy: number, sharp: boolean) {
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i] || w.owner[i] >= 0) continue;
     const dd = Math.hypot(w.x[i] - d.x, w.y[i] - d.y);
-    const s = dd + (sharp ? Math.hypot(w.x[i] - gx, w.y[i] - gy) * 0.4 : 0);
+    let s = dd + (sharp ? Math.hypot(w.x[i] - gx, w.y[i] - gy) * 0.4 : 0);
+    if (s >= bs) continue;
+    // Flocks another dog is already working on are left to it.
+    for (const o of w.dogs) {
+      if (o === d) continue;
+      const od = Math.hypot(w.x[i] - o.x, w.y[i] - o.y);
+      if (od < 380 && od < dd + 120) s += 700;
+    }
     if (s < bs) { bs = s; best = i; }
   }
   if (best < 0) return null;
-  let cx = 0, cy = 0, n = 0;
+  // The group around it. Rams are stubborn and do not count towards the group's middle, so one
+  // ram cannot stop a flock being driven; a ram on its own is handled as a flock of one.
+  const group: number[] = [];
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i] || w.owner[i] >= 0) continue;
-    if ((w.x[i] - w.x[best]) ** 2 + (w.y[i] - w.y[best]) ** 2 < 120 * 120) { cx += w.x[i]; cy += w.y[i]; n++; }
+    if ((w.x[i] - w.x[best]) ** 2 + (w.y[i] - w.y[best]) ** 2 < 260 * 260) group.push(i);
   }
-  return { x: cx / n, y: cy / n, n };
+  const plain = group.filter(i => w.kind[i] === 0);
+  const core = plain.length >= 2 ? plain : group;
+  let cx = 0, cy = 0;
+  for (const i of core) { cx += w.x[i]; cy += w.y[i]; }
+  cx /= core.length; cy /= core.length;
+  // The straggler furthest from the middle of the group.
+  let sx = cx, sy = cy, far = 0;
+  for (const i of core) {
+    const dd = Math.hypot(w.x[i] - cx, w.y[i] - cy);
+    if (dd > far) { far = dd; sx = w.x[i]; sy = w.y[i]; }
+  }
+  return { x: cx, y: cy, n: core.length, sx, sy, far, rams: core.length === 1 && w.kind[core[0]] === 1 };
 }
 
 function pickRaid(w: World, d: Dog): number {
   let best = -1, bs = 0;
   for (const p of w.pens) {
-    if (p.id === d.pen || p.count < 3) continue;
+    if (p.id === d.pen || p.count < 5) continue;
     const dist = Math.hypot(p.x - d.x, p.y - d.y);
     if (dist > 1700) continue;
     const s = p.count / (1 + dist / 700);
@@ -91,8 +111,8 @@ function pickRaid(w: World, d: Dog): number {
   return best;
 }
 
-export function botThink(w: World, d: Dog, dt: number): void {
-  const cfg = LEVELS[w.level];
+export function botThink(w: World, d: Dog, dt: number, skill?: Level): void {
+  const cfg = LEVELS[skill ?? w.level];
   const ai = d.ai;
   const pen = w.pens[d.pen];
   const gx = pen.x + pen.ux * (PEN_D / 2), gy = pen.y + pen.uy * (PEN_D / 2);
@@ -119,10 +139,27 @@ export function botThink(w: World, d: Dog, dt: number): void {
   if (ai.mode === 'raid') { raid(w, d, cfg.bark); return; }
 
   ai.t -= dt;
+  if ((ai.mode === 'chase' || ai.mode === 'guard') && ai.t > 0) { moveTo(w, d, ai.tx, ai.ty); return; }
   if (ai.t <= 0) {
     ai.t = cfg.retarget * (0.8 + w.rng() * 0.4);
     const flock = pickFlock(w, d, gx, gy, w.level !== 'easy');
     const far = !flock || Math.hypot(flock.x - d.x, flock.y - d.y) > 900;
+    // A rival close to our pen: stand in the gate. Spooked sheep are pushed back inside.
+    if (w.rng() < cfg.guard) {
+      const home = pen;
+      const rival = w.dogs.find(o => o !== d && Math.hypot(o.x - home.x, o.y - home.y) < 250 && Math.hypot(o.x - d.x, o.y - d.y) < 900);
+      if (rival && home.count > 1) { ai.mode = 'guard'; ai.tx = gx + pen.ux * 20; ai.ty = gy + pen.uy * 20; ai.t = cfg.retarget * 1.5; moveTo(w, d, ai.tx, ai.ty); return; }
+    }
+    // Wolves about: chase the nearest one off before it eats or stampedes the flock.
+    if (w.wolves.length && w.rng() < cfg.wolf) {
+      let wolf = null as null | { x: number; y: number }, wd = 800 * 800;
+      for (const wf of w.wolves) {
+        if (wf.state === 'leave' || wf.state === 'flee') continue;
+        const dd = (wf.x - d.x) ** 2 + (wf.y - d.y) ** 2;
+        if (dd < wd) { wd = dd; wolf = wf; }
+      }
+      if (wolf) { ai.mode = 'chase'; ai.tx = wolf.x; ai.ty = wolf.y; ai.t = cfg.retarget * 0.5; moveTo(w, d, ai.tx, ai.ty); return; }
+    }
     if (ai.cool > 0) ai.cool -= cfg.retarget;
     if (cfg.raid > 0 && ai.cool <= 0 && (far ? w.rng() < cfg.raid * 0.15 : w.rng() < cfg.raid * 0.01)) {
       const target = pickRaid(w, d);
@@ -131,19 +168,30 @@ export function botThink(w: World, d: Dog, dt: number): void {
     if (!flock) { ai.mode = 'idle'; ai.tx = gx + pen.ux * 160; ai.ty = gy + pen.uy * 160; }
     else {
       ai.mode = 'gather';
-      let dx = gx - flock.x, dy = gy - flock.y;
+      // A loose group is first collected by pushing its furthest straggler back towards the middle;
+      // a tight one is driven towards the gate.
+      const nearGate = Math.hypot(flock.x - gx, flock.y - gy) < 320;
+      const tight = flock.n <= 2 || flock.far < 80 + 12 * Math.sqrt(flock.n) || nearGate;
+      const ax = tight ? flock.x : flock.sx, ay = tight ? flock.y : flock.sy;
+      let dx = tight ? gx - ax : flock.x - ax, dy = tight ? gy - ay : flock.y - ay;
       const gd = Math.hypot(dx, dy) || 1;
       dx /= gd; dy /= gd;
-      // Stand opposite the gate so the flock walks towards it.
-      const behind = Math.min(115, 70 + flock.n * 5);
-      let tx = flock.x - dx * behind, ty = flock.y - dy * behind;
-      const fd = Math.hypot(flock.x - d.x, flock.y - d.y);
-      const onGateSide = (d.x - flock.x) * dx + (d.y - flock.y) * dy > 0;
-      if (fd > 260 && onGateSide) {
-        // Swing round the flock instead of driving through it.
-        const px = -dy * (ai.side || 1), py = dx * (ai.side || 1);
-        tx = flock.x + px * 260 - dx * 60; ty = flock.y + py * 260 - dy * 60;
-      } else if (w.rng() < 0.1) ai.side = -ai.side || 1;
+      // Get behind the flock (opposite the gate), going round it at a safe distance so it is not
+      // spooked the wrong way, then walk it towards the gate.
+      const behind = flock.rams ? 62 : tight ? Math.min(150, 105 + flock.n * 4) : 115;
+      const fd = Math.hypot(ax - d.x, ay - d.y);
+      const thBehind = Math.atan2(-dy, -dx);
+      const thDog = Math.atan2(d.y - ay, d.x - ax);
+      let diff = thBehind - thDog;
+      while (diff > Math.PI) diff -= 2 * Math.PI;
+      while (diff < -Math.PI) diff += 2 * Math.PI;
+      let tx: number, ty: number;
+      if (Math.abs(diff) < 0.7 || fd > 700 && Math.abs(diff) < 1.6) {
+        tx = ax - dx * behind; ty = ay - dy * behind;
+      } else {
+        const R = tight ? 250 : 190, step = Math.max(-0.9, Math.min(0.9, diff));
+        tx = ax + Math.cos(thDog + step) * R; ty = ay + Math.sin(thDog + step) * R;
+      }
       // A flock pinned against the edge cannot be got behind: push it along the edge instead.
       const out = tx < 60 || tx > SIZE - 60 || ty < 60 || ty > SIZE - 60;
       if (out) {
@@ -160,6 +208,7 @@ export function botThink(w: World, d: Dog, dt: number): void {
       if (fd < 170 && gate > 260 && w.rng() < cfg.bark * 0.08) d.wantBark = true;
     }
   }
+  if (ai.mode === 'chase' || ai.mode === 'guard') { moveTo(w, d, ai.tx, ai.ty); return; }
   const slow = ai.mode === 'gather' && Math.hypot(ai.tx - d.x, ai.ty - d.y) < 160 ? 0.72 : 1;
   moveTo(w, d, ai.tx, ai.ty, slow);
 }

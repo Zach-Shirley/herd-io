@@ -13,21 +13,21 @@ export function mulberry32(seed: number): Rng {
   };
 }
 
-export const SIZE = 3200;
+export const SIZE = 2600;
 export const CENTER = SIZE / 2;
 export const PEN_W = 240, PEN_D = 190, GATE = 120, GATE_VISUAL = 120;
 export const SHEEP_R = 7, DOG_R = 10;
-export const BASE_SCARE = 150, BARK_SCARE = 380, BARK_TIME = 0.45, BARK_COOLDOWN = 3;
+export const BASE_SCARE = 190, BARK_SCARE = 440, BARK_TIME = 0.45, BARK_COOLDOWN = 3;
 export const DOG_SPEED = 235;
 const CELL = 80;
 const GRID = Math.ceil(SIZE / CELL);
 
 export type Level = 'easy' | 'normal' | 'hard';
 export type Mode = 'timed' | 'endless';
-export const LEVELS: Record<Level, { bots: number; speed: number; retarget: number; aim: number; raid: number; bark: number; name: string }> = {
-  easy: { name: 'Easy', bots: 20, speed: 0.72, retarget: 1.3, aim: 70, raid: 0, bark: 0.15 },
-  normal: { name: 'Normal', bots: 30, speed: 0.88, retarget: 0.6, aim: 28, raid: 0.25, bark: 0.5 },
-  hard: { name: 'Hard', bots: 40, speed: 1, retarget: 0.3, aim: 8, raid: 0.6, bark: 0.9 },
+export const LEVELS: Record<Level, { bots: number; speed: number; retarget: number; aim: number; raid: number; bark: number; wolf: number; guard: number; name: string }> = {
+  easy: { name: 'Easy', bots: 20, speed: 0.72, retarget: 1.3, aim: 70, raid: 0, bark: 0.15, wolf: 0.25, guard: 0.15 },
+  normal: { name: 'Normal', bots: 30, speed: 0.88, retarget: 0.6, aim: 28, raid: 0.15, bark: 0.5, wolf: 0.6, guard: 0.5 },
+  hard: { name: 'Hard', bots: 40, speed: 1, retarget: 0.3, aim: 8, raid: 0.4, bark: 0.9, wolf: 0.95, guard: 0.9 },
 };
 export const ROUND_TIME = 180;
 
@@ -55,7 +55,7 @@ export interface Dog {
 export interface Ai {
   t: number;
   tx: number; ty: number;
-  mode: 'gather' | 'raid' | 'idle';
+  mode: 'gather' | 'raid' | 'idle' | 'chase' | 'guard';
   stage: number;
   raidPen: number;
   stuckT: number;
@@ -104,6 +104,8 @@ export interface World {
   owner: Int16Array; // pen the sheep stands in, or -1
   prevPen: Int16Array;
   prevT: Float32Array;
+  enterT: Float32Array;
+  lastIn: Int16Array;
   respawn: Float32Array;
   dogs: Dog[];
   pens: Pen[];
@@ -146,11 +148,11 @@ function penWalls(x: number, y: number, ux: number, uy: number): [number, number
 
 /** Pen slots on three rings round the middle, gates facing in. */
 export function penLayout(n: number, rng: Rng): { x: number; y: number }[] {
-  const rings = [{ r: 650, cap: 13 }, { r: 1000, cap: 20 }, { r: 1350, cap: 28 }];
-  const take = [Math.min(13, Math.ceil(n * 0.25)), 0, 0];
-  take[1] = Math.min(20, Math.ceil(n * 0.4));
+  const rings = [{ r: 560, cap: 11 }, { r: 860, cap: 18 }, { r: 1120, cap: 23 }];
+  const take = [Math.min(11, Math.ceil(n * 0.22)), 0, 0];
+  take[1] = Math.min(18, Math.ceil(n * 0.36));
   take[2] = n - take[0] - take[1];
-  if (take[2] > 28) { take[1] += take[2] - 28; take[2] = 28; }
+  if (take[2] > 23) { take[1] += take[2] - 23; take[2] = 23; }
   const out: { x: number; y: number }[] = [];
   rings.forEach((ring, k) => {
     const phase = rng() * Math.PI * 2;
@@ -162,7 +164,7 @@ export function penLayout(n: number, rng: Rng): { x: number; y: number }[] {
   return out;
 }
 
-export interface Options { level: Level; mode: Mode; seed?: number; look?: Look; name?: string }
+export interface Options { level: Level; mode: Mode; seed?: number; look?: Look; name?: string; /** Test knob: number of bot dogs, instead of the level's usual. */ bots?: number }
 
 export function newAi(): Ai {
   return { t: 0, tx: 0, ty: 0, mode: 'idle', stage: 0, raidPen: -1, stuckT: 0, lx: 0, ly: 0, escape: 0, cool: 0, escAngle: 0, stuck: 0, side: 1 };
@@ -171,12 +173,12 @@ export function newAi(): Ai {
 export function createWorld(o: Options): World {
   const rng = mulberry32(o.seed ?? ((Math.random() * 2 ** 31) | 0));
   const cfg = LEVELS[o.level];
-  const nd = cfg.bots + 1;
+  const nd = (o.bots ?? cfg.bots) + 1;
   const total = nd * 12;
   const slots = penLayout(nd, rng);
   // Shuffle so the player does not always sit in the same place; the player takes a middle ring slot.
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-  const mid = slots.findIndex(s => Math.abs(Math.hypot(s.x - CENTER, s.y - CENTER) - 1000) < 5);
+  const mid = slots.findIndex(s => Math.abs(Math.hypot(s.x - CENTER, s.y - CENTER) - 860) < 5);
   if (mid > 0) [slots[0], slots[mid]] = [slots[mid], slots[0]];
   const pens: Pen[] = slots.map((s, id) => {
     const d = Math.hypot(CENTER - s.x, CENTER - s.y);
@@ -200,7 +202,7 @@ export function createWorld(o: Options): World {
     rng, level: o.level, mode: o.mode, time: 0, duration: o.mode === 'timed' ? ROUND_TIME : Infinity, over: false, n: total,
     x: new Float32Array(total), y: new Float32Array(total), vx: new Float32Array(total), vy: new Float32Array(total),
     panic: new Float32Array(total), kind: new Uint8Array(total), alive: new Uint8Array(total).fill(1),
-    owner: new Int16Array(total).fill(-1), prevPen: new Int16Array(total).fill(-1), prevT: new Float32Array(total),
+    owner: new Int16Array(total).fill(-1), prevPen: new Int16Array(total).fill(-1), prevT: new Float32Array(total), enterT: new Float32Array(total), lastIn: new Int16Array(total).fill(-1),
     respawn: new Float32Array(total), dogs, pens, wolves: [], night: false, dark: 0, nights: 0, events: [],
     head: new Int32Array(GRID * GRID), next: new Int32Array(total), tick: 0,
   };
@@ -208,7 +210,7 @@ export function createWorld(o: Options): World {
   let i = 0;
   while (i < total) {
     const flock = Math.min(total - i, 6 + Math.floor(rng() * 11));
-    const c = openSpot(w, 1250);
+    const c = openSpot(w, 1020);
     for (let k = 0; k < flock; k++, i++) {
       const a = rng() * 6.283, r = Math.sqrt(rng()) * 90;
       w.x[i] = c.x + Math.cos(a) * r; w.y[i] = c.y + Math.sin(a) * r;
@@ -249,10 +251,11 @@ function wallPush(px: number, py: number, r: number, s: [number, number, number,
 const tmp = [0, 0];
 const grad = [0, 0];
 
-export function inPen(p: Pen, x: number, y: number): boolean {
+/** Inside the fence. A positive margin makes the pen count as bigger, a negative one smaller. */
+export function inPen(p: Pen, x: number, y: number, margin = 0): boolean {
   const dx = x - p.x, dy = y - p.y;
   const u = dx * p.ux + dy * p.uy, v = -dx * p.uy + dy * p.ux;
-  return Math.abs(u) < PEN_D / 2 && Math.abs(v) < PEN_W / 2;
+  return Math.abs(u) < PEN_D / 2 + margin && Math.abs(v) < PEN_W / 2 + margin;
 }
 
 export function scareOf(d: Dog): number {
@@ -277,7 +280,7 @@ export function step(w: World, dt: number): void {
       const count = 2 + (w.level === 'easy' ? 0 : w.level === 'normal' ? 1 : 2) + Math.min(3, w.nights - 1);
       for (let k = 0; k < count; k++) {
         const a = w.rng() * 6.283;
-        w.wolves.push({ x: CENTER + Math.cos(a) * 1560, y: CENTER + Math.sin(a) * 1560, vx: 0, vy: 0, state: 'hunt', t: 0, target: -1 });
+        w.wolves.push({ x: CENTER + Math.cos(a) * 1270, y: CENTER + Math.sin(a) * 1270, vx: 0, vy: 0, state: 'hunt', t: 0, target: -1 });
       }
     } else for (const wf of w.wolves) wf.state = 'leave';
   }
@@ -333,7 +336,7 @@ export function step(w: World, dt: number): void {
     if (!alive[i]) {
       w.respawn[i] -= dt;
       if (w.respawn[i] <= 0) {
-        const s = openSpot(w, 1250);
+        const s = openSpot(w, 1020);
         x[i] = s.x; y[i] = s.y; vx[i] = vy[i] = 0; panic[i] = 0; alive[i] = 1; owner[i] = -1; w.prevPen[i] = -1;
       }
       continue;
@@ -358,7 +361,8 @@ export function step(w: World, dt: number): void {
           if (d < 70) { cohX += dx; cohY += dy; cohN++; }
           if (panic[j] > 0.35 && d < 55 && !ram) {
             // The stampede: panic spreads to neighbours, who also pick up the direction of travel.
-            const p = panic[j] * 0.93;
+            // Inside a pen it spreads less, so one spooked sheep does not empty the fold.
+            const p = panic[j] * (owner[i] >= 0 ? 0.55 : 0.93);
             if (p > panicIn) panicIn = p;
             alX += vx[j]; alY += vy[j];
           } else if (d < 60) { alX += vx[j] * 0.3; alY += vy[j] * 0.3; }
@@ -375,8 +379,11 @@ export function step(w: World, dt: number): void {
 
     // dogs
     let scared = 0;
+    const home = owner[i] >= 0 ? pens[owner[i]] : null;
     for (let k = 0; k < nd; k++) {
       const d = dogs[k];
+      // Fences shield penned sheep: only a dog inside the pen or at its gate can spook them.
+      if (home && !inPen(home, d.x, d.y) && (d.x - home.x - home.ux * (PEN_D / 2)) ** 2 + (d.y - home.y - home.uy * (PEN_D / 2)) ** 2 > 100 * 100) continue;
       const dx = px - d.x, dy = py - d.y;
       const r = ram ? scares[k] * 0.55 : scares[k];
       const d2 = dx * dx + dy * dy;
@@ -384,7 +391,7 @@ export function step(w: World, dt: number): void {
       const dist = Math.sqrt(d2) || 0.01;
       const s = 1 - dist / r;
       ax += (dx / dist) * s * 1500; ay += (dy / dist) * s * 1500;
-      const pv = Math.min(1, s * 1.7 + 0.15);
+      const pv = Math.min(1, s * 1.25 + 0.06);
       if (pv > scared) scared = pv;
     }
     // wolves frighten sheep too
@@ -443,22 +450,31 @@ export function step(w: World, dt: number): void {
 
     // which pen are we in?
     let now = -1;
-    if (o >= 0 && inPen(pens[o], nx, ny)) now = o;
+    // A little slack at the gate so a sheep standing on the line does not flicker in and out.
+    if (o >= 0 && inPen(pens[o], nx, ny, 9)) now = o;
     else {
       for (let k = 0; k < pens.length; k++) {
         const p = pens[k];
-        if ((p.x - nx) ** 2 + (p.y - ny) ** 2 < 15000 && inPen(p, nx, ny)) { now = k; break; }
+        if ((p.x - nx) ** 2 + (p.y - ny) ** 2 < 15000 && inPen(p, nx, ny, -9)) { now = k; break; }
       }
     }
     if (now !== o) {
-      if (o >= 0) { w.prevPen[i] = o; w.prevT[i] = w.time; ev.push({ t: 'leave', pen: o, sheep: i }); }
+      if (o >= 0) {
+        // Only a sheep that had settled in a pen counts as taken from it.
+        w.prevPen[i] = w.time - w.enterT[i] >= 5 ? o : -1;
+        w.prevT[i] = w.time;
+        ev.push({ t: 'leave', pen: o, sheep: i });
+      }
       owner[i] = now;
       if (now >= 0) {
         const stolen = w.prevPen[i] >= 0 && w.prevPen[i] !== now && w.time - w.prevT[i] < 45;
+        const sinceIn = w.time - w.enterT[i];
+        w.enterT[i] = w.time;
         ev.push({ t: 'enter', pen: now, sheep: i, stolen });
         const dog = dogs[now];
-        dog.penned++;
-        if (stolen) dog.stolen++;
+        // A sheep coming straight back to the pen it just left is not a new sheep penned.
+        if (w.lastIn[i] !== now || sinceIn > 30) { dog.penned++; if (stolen) dog.stolen++; }
+        w.lastIn[i] = now;
       }
     }
   }
@@ -485,7 +501,7 @@ export function step(w: World, dt: number): void {
       if (wf.t <= 0) wf.state = w.night ? 'hunt' : 'leave';
     } else if (wf.state === 'leave') {
       tx = wf.x - CENTER; ty = wf.y - CENTER; speed = 150;
-      if (Math.hypot(wf.x - CENTER, wf.y - CENTER) > 1700) { wolves.splice(k, 1); continue; }
+      if (Math.hypot(wf.x - CENTER, wf.y - CENTER) > 1400) { wolves.splice(k, 1); continue; }
     } else if (wf.state === 'eat') {
       speed = 0;
       if (wf.t <= 0) wf.state = 'hunt';
@@ -511,6 +527,15 @@ export function step(w: World, dt: number): void {
     wf.vx += ((tx / m) * speed - wf.vx) * Math.min(1, dt * 5);
     wf.vy += ((ty / m) * speed - wf.vy) * Math.min(1, dt * 5);
     wf.x += wf.vx * dt; wf.y += wf.vy * dt;
+    // Pens are safe: wolves cannot get through the fences.
+    for (const p of pens) {
+      if ((p.x - wf.x) ** 2 + (p.y - wf.y) ** 2 > 200 * 200) continue;
+      for (const s of p.walls) if (wallPush(wf.x, wf.y, 13, s, tmp)) { wf.x += tmp[0]; wf.y += tmp[1]; }
+      if (inPen(p, wf.x, wf.y)) {
+        // Squeezed in through the gate: shove it back out.
+        wf.x += p.ux * 6; wf.y += p.uy * 6;
+      }
+    }
   }
 
   // ---- scores, end ----
