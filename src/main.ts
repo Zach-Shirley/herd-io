@@ -280,9 +280,9 @@ function handle(e: Event) {
   const p = world.dogs[0];
   switch (e.t) {
     case 'enter':
-      if (e.pen === 0) { combo = comboT > 0 ? combo + 1 : 0; comboT = 1.2; sounds.penned(combo); if (e.stolen) toast('Stolen from a rival! 🐑'); }
+      if (e.pen === 0) { scene.floaters.push({ x: world.x[e.sheep], y: world.y[e.sheep], at: performance.now(), txt: world.kind[e.sheep] === 1 ? '+3' : '+1', col: '#ffe27a' }); combo = comboT > 0 ? combo + 1 : 0; comboT = 1.2; sounds.penned(combo); if (e.stolen) toast('Stolen from a rival! 🐑'); }
       break;
-    case 'leave': if (e.pen === 0) sounds.lost(); break;
+    case 'leave': if (e.pen === 0) { sounds.lost(); scene.floaters.push({ x: world.x[e.sheep], y: world.y[e.sheep], at: performance.now(), txt: '-1', col: '#ff8a7a' }); } break;
     case 'bark': {
       const d = world.dogs[e.dog];
       if (e.dog === 0) { sounds.bark(); rt.maxBark = Math.max(rt.maxBark, e.near); }

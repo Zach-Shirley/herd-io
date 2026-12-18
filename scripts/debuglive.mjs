@@ -1,0 +1,15 @@
+import { createRequire } from 'node:module';
+const { chromium } = createRequire('C:/Users/Owner/AppData/Roaming/npm/')('playwright');
+const b = await chromium.launch({ args: ['--mute-audio'] });
+const p = await (await b.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })).newPage();
+const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+await p.goto('https://zach-shirley.github.io/herd-io/?' + Date.now()); await p.waitForSelector('#menu:not([hidden])');
+await p.click('#play-btn', { force: true }).catch(() => p.tap('#play-btn')); await p.waitForTimeout(800);
+const before = await p.evaluate(() => window.__herd.world.dogs[0].barkCd);
+await p.tap('#bark'); await p.waitForTimeout(300);
+const after = await p.evaluate(() => window.__herd.world.dogs[0].barkCd);
+console.log('bark cooldown before/after tap', before.toFixed(2), after.toFixed(2));
+await p.evaluate(() => window.__herd.skip(65)); await p.waitForTimeout(1500);
+const r = await p.evaluate(() => { const n = document.getElementById('night'), m = document.getElementById('mini'); const a = n.getBoundingClientRect(), c = m.getBoundingClientRect(), l = document.getElementById('lb')?.getBoundingClientRect(); return { on: n.classList.contains('on'), night: [a.left, a.top, a.right, a.bottom].map(Math.round), mini: [c.left, c.top, c.right, c.bottom].map(Math.round), lb: l && [l.left, l.top, l.right, l.bottom].map(Math.round) }; });
+console.log(JSON.stringify(r), 'errors', errs.length);
+await b.close();

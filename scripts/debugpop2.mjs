@@ -1,0 +1,14 @@
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+const { chromium } = createRequire('C:/Users/Owner/AppData/Roaming/npm/')('playwright');
+const b = await chromium.launch({ args: ['--mute-audio'] });
+const p = await (await b.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage();
+await p.goto('http://127.0.0.1:5452/'); await p.waitForSelector('#menu:not([hidden])');
+await p.click('#play-btn', { force: true }).catch(() => p.tap('#play-btn')); await p.waitForTimeout(500);
+const url = await p.evaluate(() => { const h = window.__herd, w = h.world, pen = w.pens[0];
+  const now = performance.now();
+  h.scene.floaters.push({ x: pen.x, y: pen.y, at: now - 250, txt: '+1', col: '#ffe27a' }, { x: pen.x + 30, y: pen.y + 30, at: now - 500, txt: '-1', col: '#ff8a7a' });
+  const orig = performance.now; performance.now = () => now; h.draw(); performance.now = orig;
+  return document.getElementById('c').toDataURL('image/png'); });
+fs.writeFileSync('C:/Users/Owner/AppData/Local/Temp/claude/s/663475505146/scratchpad/pop2.png', Buffer.from(url.split(',')[1], 'base64'));
+await b.close();

@@ -167,6 +167,8 @@ export class Scene {
   grass = makeGrass();
   grassPattern: CanvasPattern | null = null;
   phase = 0;
+  /** Little +1 / -1 pops over your own pen. */
+  floaters: { x: number; y: number; at: number; txt: string; col: string }[] = [];
   barkRings: { x: number; y: number; t: number; r: number }[] = [];
 
   constructor(private g: CanvasRenderingContext2D) {
@@ -308,6 +310,19 @@ export class Scene {
           g.font = '700 15px system-ui, sans-serif'; g.fillStyle = '#fff';
         }
       }
+    }
+
+    // score pops
+    if (this.floaters.length) {
+      g.textAlign = 'center'; g.font = '800 20px system-ui, sans-serif'; g.lineWidth = 4;
+      for (let i = this.floaters.length - 1; i >= 0; i--) {
+        const f = this.floaters[i], age = (now - f.at) / 900;
+        if (age >= 1) { this.floaters.splice(i, 1); continue; }
+        g.globalAlpha = 1 - age * age;
+        g.strokeStyle = 'rgba(0,0,0,0.6)'; g.fillStyle = f.col;
+        g.strokeText(f.txt, f.x, f.y - 14 - age * 46); g.fillText(f.txt, f.x, f.y - 14 - age * 46);
+      }
+      g.globalAlpha = 1;
     }
 
     // night
