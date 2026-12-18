@@ -226,8 +226,13 @@ export function createWorld(o: Options): World {
     let c = openSpot(w, 1020);
     // The first flock grazes just outside your own gate, so the first minute shows the whole loop.
     if (i === 0) {
-      const p0 = w.pens[0], sx = p0.x + p0.ux * (PEN_D / 2 + 380), sy = p0.y + p0.uy * (PEN_D / 2 + 380);
-      if (!nearPen(w, sx, sy, 230) && w.dogs.every(d => (d.x - sx) ** 2 + (d.y - sy) ** 2 > 250 * 250)) c = { x: sx, y: sy };
+      // Nearest free spot within reach of the gate: fan out from straight ahead.
+      const p0 = w.pens[0], gx0 = p0.x + p0.ux * (PEN_D / 2), gy0 = p0.y + p0.uy * (PEN_D / 2), base = Math.atan2(p0.uy, p0.ux);
+      search: for (const dist of [300, 380, 460, 540]) for (const off of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
+        const sx = gx0 + Math.cos(base + off) * dist, sy = gy0 + Math.sin(base + off) * dist;
+        if (sx < 150 || sx > SIZE - 150 || sy < 150 || sy > SIZE - 150) continue;
+        if (!nearPen(w, sx, sy, 170) && w.dogs.every(d => (d.x - sx) ** 2 + (d.y - sy) ** 2 > 110 * 110) && w.walls.every(sg => segDist(sg, sx, sy) > 140)) { c = { x: sx, y: sy }; break search; }
+      }
     }
     for (let k = 0; k < flock; k++, i++) {
       const a = rng() * 6.283, r = Math.sqrt(rng()) * 90;

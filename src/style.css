@@ -62,6 +62,8 @@ h3 { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spaci
 .row .btn { flex: 1; }
 .seg { display: flex; gap: 6px; background: #0b1a10; padding: 4px; border-radius: 16px; }
 .seg button { flex: 1; padding: 10px 4px; border-radius: 12px; font-weight: 700; font-size: 14px; color: var(--dim); }
+
+.seg button small { display: block; font-size: 11px; font-weight: 600; opacity: 0.75; margin-top: 1px; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: #0b2410; }
 #preview { align-self: center; background: #0b1a10; border-radius: 16px; }
 .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }

@@ -127,7 +127,7 @@ function bestOf(mode: Mode, level: Level, map: MapId): number {
 function segments() {
   $('level-seg').replaceChildren(...LEVEL_KEYS.map(l => {
     const b = document.createElement('button');
-    b.textContent = `${LEVELS[l].name} · ${LEVELS[l].bots} dogs`;
+    b.innerHTML = `${LEVELS[l].name}<small>${LEVELS[l].bots} dogs</small>`;
     b.setAttribute('aria-pressed', String(profile.level === l));
     b.addEventListener('click', () => { profile.level = l; saveProfile(profile); segments(); });
     return b;
