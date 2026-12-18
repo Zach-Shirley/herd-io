@@ -18,8 +18,10 @@ const scene = new Scene(g);
 let W = 0, H = 0, dpr = 1;
 const cam = { x: SIZE / 2, y: SIZE / 2, k: 0.6 };
 
+/** Highest pixel density we are willing to draw at. Lowered on its own if frames run slow. */
+let dprCap = 2;
 function resize() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  dpr = Math.min(window.devicePixelRatio || 1, dprCap);
   W = window.innerWidth; H = window.innerHeight;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   cam.k = Math.max(0.36, Math.min(1.5, Math.min(W, H) / 650));
@@ -411,6 +413,7 @@ function arrow(tx: number, ty: number, color: string) {
 }
 
 // ---------- main loop ----------
+let slowT = 0;
 let lastT = performance.now();
 let lastDraw = 0;
 let fpsAcc = 0, fpsN = 0;
@@ -438,6 +441,11 @@ function frame(now: number) {
   if (dt > 0.1) dt = 0.1;
   fpsAcc += dt * 1000; fpsN++;
   if (fpsN > 120) { fpsAcc *= 0.5; fpsN = 60; }
+  // Slow for a couple of seconds while playing: draw fewer pixels.
+  if (state === 'play' && !document.hidden) {
+    slowT = dt > 0.024 ? slowT + dt : Math.max(0, slowT - dt * 2);
+    if (slowT > 2 && dprCap > 1) { dprCap = Math.max(1, dpr - 0.25); slowT = 0; resize(); }
+  }
   const sdt = Math.min(dt, 1 / 30);
 
   if (state === 'play') {

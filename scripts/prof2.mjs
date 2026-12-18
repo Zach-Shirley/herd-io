@@ -1,0 +1,28 @@
+import { createRequire } from 'node:module';
+import path from 'node:path';
+const req = createRequire(path.resolve(process.argv[2] || '.', 'package.json'));
+const { chromium } = req('playwright');
+const b = await chromium.launch({ args: ['--mute-audio'] });
+const p = await (await b.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage();
+await p.goto('http://127.0.0.1:5452/');
+await p.waitForSelector('#menu:not([hidden])');
+await p.evaluate(() => { window.__herd.profile.level = 'hard'; });
+await p.tap('#play-btn');
+await p.waitForTimeout(500);
+console.log(JSON.stringify(await p.evaluate(() => {
+  const h = window.__herd, w = h.world, g = document.getElementById('c').getContext('2d');
+  const time = (f, n) => { const t = performance.now(); for (let i = 0; i < n; i++) { f(); g.getImageData(0, 0, 1, 1); } return +((performance.now() - t) / n).toFixed(2); };
+  h.cam.x = 1300; h.cam.y = 1300;
+  const out = { full: time(() => h.draw(), 15) };
+  const alive = w.alive.slice(); w.alive.fill(0);
+  out.noSheep = time(() => h.draw(), 15);
+  const dogs = w.dogs.slice(1);
+  const pens = w.pens.splice(1);
+  out.noSheepOnlyOwnPen = time(() => h.draw(), 15);
+  w.dogs.splice(1);
+  out.terrainOnly = time(() => h.draw(), 15);
+  w.alive.set(alive); w.dogs.push(...dogs); w.pens.push(...pens);
+  out.empty = time(() => { g.setTransform(1, 0, 0, 1, 0, 0); g.fillRect(0, 0, 10, 10); }, 15);
+  return out;
+})));
+await b.close();

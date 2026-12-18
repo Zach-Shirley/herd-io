@@ -167,7 +167,7 @@ export class Scene {
       const f = this.terrain.width / SIZE;
       g.imageSmoothingEnabled = true;
       g.drawImage(this.terrain, sx0 * f, sy0 * f, (sx1 - sx0) * f, (sy1 - sy0) * f, sx0, sy0, sx1 - sx0, sy1 - sy0);
-      if (this.grassPattern) { g.globalAlpha = 0.5; g.fillStyle = this.grassPattern; g.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0); g.globalAlpha = 1; }
+      if (this.grassPattern && cam.k > 0.85) { g.globalAlpha = 0.5; g.fillStyle = this.grassPattern; g.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0); g.globalAlpha = 1; }
     }
     g.strokeStyle = '#4a3a22'; g.lineWidth = 10;
     g.strokeRect(0, 0, SIZE, SIZE);
@@ -183,17 +183,20 @@ export class Scene {
       g.rotate(Math.atan2(p.uy, p.ux));
       g.fillStyle = `hsla(${dog.hue} 55% 55% / ${mine ? 0.34 : 0.2})`;
       g.fillRect(-PEN_D / 2, -PEN_W / 2, PEN_D, PEN_W);
-      if (mine) {
-        g.shadowColor = '#ffe27a'; g.shadowBlur = 18;
-      }
       g.restore();
+      if (mine) {
+        // a soft glow round your own pen, without a blur filter
+        g.strokeStyle = 'rgba(255,226,122,0.22)'; g.lineWidth = 22; g.lineCap = 'round';
+        g.beginPath();
+        for (const s of p.walls) { g.moveTo(s[0], s[1]); g.lineTo(s[2], s[3]); }
+        g.stroke();
+      }
       g.strokeStyle = mine ? '#ffe27a' : '#6b4a28';
       g.lineWidth = mine ? 7 : 6;
       g.lineCap = 'round';
       g.beginPath();
       for (const s of p.walls) { g.moveTo(s[0], s[1]); g.lineTo(s[2], s[3]); }
       g.stroke();
-      g.shadowBlur = 0;
       g.strokeStyle = mine ? '#fff4c0' : '#a97c46';
       g.lineWidth = 2.5;
       g.beginPath();

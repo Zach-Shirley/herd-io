@@ -111,6 +111,26 @@ for (const [name, opts] of sizes) {
   check(errors.length === 0, `${name}: no console errors ${errors.join(' | ')}`);
   await ctx.close();
 }
+// A save from the first release (no map, one best score per level) must still load and keep its progress.
+{
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  await p.addInitScript(() => {
+    if (!localStorage.getItem('herd-io.profile')) {
+      localStorage.setItem('herd-io.profile', JSON.stringify({ v: 1, coat: 'rust', collar: 'plain', unlocked: { first_flock: 1 }, rounds: 3, wins: 0, totalPenned: 40, best: { 'timed-normal': 12 }, level: 'normal', mode: 'timed', seenHints: {} }));
+    }
+  });
+  await p.goto(url);
+  await p.waitForSelector('#menu:not([hidden])');
+  check((await p.textContent('#best')).includes('12'), `old save: first-release best score still shown (${await p.textContent('#best')})`);
+  check((await p.textContent('#trophy-count')) === '1/12', 'old save: trophies kept');
+  await p.click('#play-btn');
+  check((await p.evaluate(() => window.__herd.world.dogs[0].look.coat)) === 'rust' && (await p.evaluate(() => window.__herd.world.map)) === 'meadow', 'old save: coat kept, map defaults to Meadow');
+  check(errors.length === 0, 'old save: no errors');
+  await ctx.close();
+}
 await b.close();
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
