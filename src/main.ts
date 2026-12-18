@@ -319,7 +319,7 @@ function finish(timedEnd = false) {
   if (rank === 1 && world.mode === 'timed') sounds.win(); else sounds.end();
 
   $('res-title').textContent = world.mode === 'timed' ? (rank === 1 ? 'You won!' : `You finished ${ordinal(rank)}`) : 'Round ended';
-  $('res-sub').textContent = `${LEVELS[world.level].name} · ${MAPS[world.map].name} · ${world.dogs.length - 1} rival dogs · ${mine} sheep in your pen`;
+  $('res-sub').textContent = `${LEVELS[world.level].name} · ${world.mode === 'endless' ? 'Endless' : 'Timed'} · ${MAPS[world.map].name} · ${world.dogs.length - 1} rival dogs · ${mine} sheep in your pen`;
   const rows: string[] = [];
   const top = st.slice(0, 8);
   top.forEach((s, i) => rows.push(`<li class="${s.dog.isPlayer ? 'me' : ''}"><b>${i + 1}</b><span>${s.dog.name}</span><b>${s.score}</b></li>`));
@@ -362,7 +362,7 @@ function updateHud() {
   const hint = $('hint');
   let text = '';
   if (!profile.seenHints.steer && !rt.moved) text = 'Drag to steer your dog (WASD or hold the mouse on a computer).';
-  else if (!profile.unlocked.first_flock) text = 'Sheep run from you. Get behind a flock and push it into your glowing pen. Follow the arrows.';
+  else if (!profile.unlocked.first_flock && w.time < 45) text = 'Sheep run from you. Get behind a flock and push it into your glowing pen. Follow the arrows.';
   else if (!profile.seenHints.raid && w.time > 40) text = 'Raid: run through a rival gate, go to the back wall and bark. Their sheep spill out.';
   if (text !== hint.textContent) hint.textContent = text;
   if (rt.moved) profile.seenHints.steer = true;

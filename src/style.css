@@ -69,7 +69,7 @@ h3 { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spaci
 .grid button[aria-pressed="true"] { border-color: var(--gold); background: #ffd96a22; }
 .grid button.locked { opacity: 0.45; }
 .grid button .sw { width: 28px; height: 28px; border-radius: 50%; display: block; margin-bottom: 2px; border: 2px solid #fff3; }
-#trophy-list { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 58vh; overflow-y: auto; }
+#trophy-list { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; }
 #trophy-list li { display: flex; gap: 10px; align-items: center; background: #ffffff0f; border-radius: 14px; padding: 8px 10px; font-size: 13px; }
 #trophy-list li.done { background: #8fe38824; }
 #trophy-list li b { display: block; font-size: 14px; }
