@@ -33,7 +33,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 #hint:empty { opacity: 0; }
 #toast { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -10px); background: linear-gradient(100deg, #ffd96a, #ffb35a); color: #2a1c05; padding: 9px 16px; border-radius: 16px; font-weight: 800; font-size: 14.5px; text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.25s; max-width: 88vw; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
-#night { position: absolute; left: 50%; top: 15%; transform: translateX(-50%); font-weight: 800; letter-spacing: 0.03em; color: #cfd8ff; text-shadow: 0 2px 12px #000a; opacity: 0; transition: opacity 0.6s; font-size: 19px; }
+#night { position: absolute; left: 50%; top: 30%; pointer-events: none; white-space: nowrap; transform: translateX(-50%); font-weight: 800; letter-spacing: 0.03em; color: #cfd8ff; text-shadow: 0 2px 12px #000a; opacity: 0; transition: opacity 0.6s; font-size: 19px; }
 #night.on { opacity: 1; }
 #stick { position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; background: #ffffff14; border: 2px solid #ffffff44; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: #ffffffaa; }
