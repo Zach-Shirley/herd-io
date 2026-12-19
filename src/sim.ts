@@ -31,8 +31,8 @@ export const MAPS: Record<MapId, { name: string; blurb: string }> = {
   ring: { name: 'Stone ring', blurb: 'Walls and narrow gaps' },
 };
 export const LEVELS: Record<Level, { bots: number; speed: number; retarget: number; aim: number; raid: number; bark: number; wolf: number; guard: number; lazy: number; name: string }> = {
-  easy: { name: 'Easy', bots: 20, speed: 0.66, retarget: 1.7, aim: 110, raid: 0, bark: 0.1, wolf: 0.25, guard: 0.15, lazy: 0.4 },
-  normal: { name: 'Normal', bots: 30, speed: 0.88, retarget: 0.6, aim: 28, raid: 0.15, bark: 0.5, wolf: 0.6, guard: 0.5, lazy: 0.1 },
+  easy: { name: 'Easy', bots: 20, speed: 0.6, retarget: 2.0, aim: 130, raid: 0, bark: 0.1, wolf: 0.25, guard: 0.15, lazy: 0.5 },
+  normal: { name: 'Normal', bots: 30, speed: 0.8, retarget: 0.8, aim: 45, raid: 0.15, bark: 0.5, wolf: 0.6, guard: 0.5, lazy: 0.25 },
   hard: { name: 'Hard', bots: 40, speed: 1, retarget: 0.3, aim: 8, raid: 0.4, bark: 0.9, wolf: 0.95, guard: 0.9, lazy: 0 },
 };
 export const ROUND_TIME = 180;
