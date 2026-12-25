@@ -195,6 +195,24 @@ function showMute() { muteBtn.setAttribute('aria-pressed', String(isMuted())); m
 muteBtn.addEventListener('click', toggleMute);
 showMute();
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+// on a computer, a round pauses when the window loses focus or the cursor leaves it (say, onto another monitor)
+const hasMouse = matchMedia('(any-pointer: fine)').matches;
+const pauseAway = () => { if (hasMouse) pause(); };
+window.addEventListener('blur', pauseAway);
+// the cursor leaving pauses only after a full second outside (brushing the window edge or tab bar doesn't), and never while steering by keyboard
+let awayT = 0;
+const stopAway = () => { window.clearTimeout(awayT); awayT = 0; };
+const keySteer = () => ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'].some(k => keys.has(k));
+document.documentElement.addEventListener('mouseleave', () => { stopAway(); if (hasMouse && !keySteer()) awayT = window.setTimeout(() => { awayT = 0; if (!keySteer()) pauseAway(); }, 1000); });
+document.documentElement.addEventListener('mouseenter', (e) => { stopAway(); if (e.buttons === 0) mouseDown = false; });
+window.addEventListener('mousemove', (e) => { if (awayT && e.clientX >= 0 && e.clientY >= 0 && e.clientX < innerWidth && e.clientY < innerHeight) stopAway(); });
+window.addEventListener('blur', stopAway);
+// full screen: a button on the menu and pause card where the browser allows it; leaving full screen pauses
+const fsBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.fs-btn'));
+const paintFs = () => { for (const b of fsBtns) { b.hidden = !document.fullscreenEnabled; b.textContent = document.fullscreenElement ? '⛶ Leave full screen' : '⛶ Full screen'; } };
+for (const b of fsBtns) b.onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); b.blur(); };
+document.addEventListener('fullscreenchange', () => { paintFs(); if (!document.fullscreenElement) pause(); });
+paintFs();
 
 function wardrobe() {
   const have = new Set([...unlockedCoats(profile), ...unlockedCollars(profile)]);
