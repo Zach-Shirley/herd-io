@@ -151,7 +151,18 @@ function segments() {
   $('trophy-count').textContent = `${Object.keys(profile.unlocked).length}/${ACHIEVEMENTS.length}`;
 }
 
+/** Leaving a round early (Menu or Restart) still keeps the sheep penned and, in Endless, the best peak. */
+function bankRound() {
+  if (state !== 'play' && state !== 'paused') return;
+  scorePens(world);
+  checkLive();
+  profile.totalPenned += world.dogs[0].penned;
+  if (world.mode === 'endless' && rt.maxPen > bestOf(world.mode, world.level, world.map)) profile.best[`${world.mode}-${world.level}-${world.map}`] = rt.maxPen;
+  saveProfile(profile);
+}
+
 function toMenu() {
+  bankRound();
   state = 'menu';
   startWorld('easy', 'endless', true);
   show('menu');
@@ -173,7 +184,7 @@ function start() {
   $('night').classList.remove('on');
   hudTimer = 0;
 }
-function restart() { start(); }
+function restart() { bankRound(); start(); }
 
 function pause() { if (state !== 'play') return; state = 'paused'; show('paused'); stickId = -1; mouseDown = false; $('stick').hidden = true; }
 function resume() { if (state !== 'paused') return; state = 'play'; show(null); }

@@ -1,6 +1,7 @@
 // Small synthesised sounds. Nothing is created until the first sound after a tap.
 let ctx: AudioContext | null = null;
-let muted = localStorage.getItem('herd-io.muted') === '1';
+let muted = false;
+try { muted = localStorage.getItem('herd-io.muted') === '1'; } catch { /* storage blocked */ }
 let last: Record<string, number> = {};
 
 export const isMuted = () => muted;
