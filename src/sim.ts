@@ -37,6 +37,19 @@ export const LEVELS: Record<Level, { bots: number; speed: number; retarget: numb
 };
 export const ROUND_TIME = 180;
 
+/** Tricks: pick one of three each time your pen first holds this many sheep. Rivals (not on Easy) learn one step later. */
+export type Trick = 'pup' | 'paws' | 'bark' | 'clover' | 'gate';
+export const TRICKS: Record<Trick, { icon: string; name: string; tell: string; max: number }> = {
+  pup: { icon: '🐕', name: 'Helper pup', tell: 'A pup rounds up sheep for you', max: 2 },
+  paws: { icon: '🐾', name: 'Fast paws', tell: 'You run faster', max: 2 },
+  bark: { icon: '📣', name: 'Big bark', tell: 'Scares further, ready sooner', max: 2 },
+  clover: { icon: '🍀', name: 'Clover', tell: 'Sheep near your pen wander in', max: 2 },
+  gate: { icon: '🔒', name: 'Strong gate', tell: 'Raiders scare your sheep less', max: 1 },
+};
+export const TRICK_AT = [4, 18, 32, 48, 70];
+const TRICK_IDS = Object.keys(TRICKS) as Trick[];
+const CLOVER_R = 400;
+
 export interface Look { coat: string; collar: string }
 export interface Dog {
   id: number;
@@ -56,6 +69,11 @@ export interface Dog {
   stolen: number;
   penned: number;
   wolves: number;
+  tricks: Record<Trick, number>;
+  /** Three tricks waiting for the player to pick one. */
+  offer: Trick[] | null;
+  /** How many steps of TRICK_AT this dog has used. */
+  rung: number;
   ai: Ai;
 }
 export interface Ai {
@@ -96,6 +114,8 @@ export type Event =
   | { t: 'bark'; dog: number; near: number }
   | { t: 'eaten'; sheep: number }
   | { t: 'wolf'; dog: number }
+  | { t: 'offer' }
+  | { t: 'learn'; dog: number; trick: Trick }
   | { t: 'night'; on: boolean }
   | { t: 'end' };
 
@@ -117,6 +137,8 @@ export interface World {
   lastIn: Int16Array;
   respawn: Float32Array;
   dogs: Dog[];
+  /** Helper pups. Each works for the dog whose pen it carries, and is not in the standings. */
+  pups: Dog[];
   pens: Pen[];
   /** Loose walls and hedges that block sheep, dogs and wolves: x1, y1, x2, y2. */
   walls: [number, number, number, number][];
@@ -207,7 +229,7 @@ export function createWorld(o: Options): World {
       look: isPlayer ? (o.look ?? { coat: 'border', collar: 'plain' }) : botLook,
       x: p.x + p.ux * 150, y: p.y + p.uy * 150, vx: 0, vy: 0, angle: Math.atan2(p.uy, p.ux), pen: id, isPlayer,
       mx: 0, my: 0, wantBark: false, barkT: 0, barkCd: 0,
-      speed: isPlayer ? 1 : cfg.speed * (0.94 + rng() * 0.12), stolen: 0, penned: 0, wolves: 0, ai: newAi(),
+      speed: isPlayer ? 1 : cfg.speed * (0.94 + rng() * 0.12), stolen: 0, penned: 0, wolves: 0, tricks: { pup: 0, paws: 0, bark: 0, clover: 0, gate: 0 }, offer: null, rung: 0, ai: newAi(),
     };
   });
   const w: World = {
@@ -215,7 +237,7 @@ export function createWorld(o: Options): World {
     x: new Float32Array(total), y: new Float32Array(total), vx: new Float32Array(total), vy: new Float32Array(total),
     panic: new Float32Array(total), kind: new Uint8Array(total), alive: new Uint8Array(total).fill(1),
     owner: new Int16Array(total).fill(-1), prevPen: new Int16Array(total).fill(-1), prevT: new Float32Array(total), enterT: new Float32Array(total), lastIn: new Int16Array(total).fill(-1),
-    respawn: new Float32Array(total), dogs, pens, walls: [], map: o.map ?? 'meadow', wolves: [], night: false, dark: 0, nights: 0, events: [],
+    respawn: new Float32Array(total), dogs, pups: [], pens, walls: [], map: o.map ?? 'meadow', wolves: [], night: false, dark: 0, nights: 0, events: [],
     head: new Int32Array(GRID * GRID), next: new Int32Array(total), tick: 0,
   };
   w.walls = buildWalls(w);
@@ -318,8 +340,32 @@ export function inPen(p: Pen, x: number, y: number, margin = 0): boolean {
   return Math.abs(u) < PEN_D / 2 + margin && Math.abs(v) < PEN_W / 2 + margin;
 }
 
+export const barkReach = (d: Dog) => BARK_SCARE * (1 + 0.25 * d.tricks.bark);
+export const barkWait = (d: Dog) => BARK_COOLDOWN * Math.pow(0.75, d.tricks.bark);
 export function scareOf(d: Dog): number {
-  return BASE_SCARE + (d.barkT > 0 ? (BARK_SCARE - BASE_SCARE) * Math.min(1, d.barkT / (BARK_TIME * 0.5)) : 0);
+  return BASE_SCARE + (d.barkT > 0 ? (barkReach(d) - BASE_SCARE) * Math.min(1, d.barkT / (BARK_TIME * 0.5)) : 0);
+}
+
+/** Hands out tricks to dogs whose pens have reached the next size. */
+function checkTricks(w: World) {
+  for (const d of w.dogs) {
+    const at = TRICK_AT[d.rung + (d.isPlayer ? 0 : 1)];
+    if (at === undefined || d.offer || w.pens[d.pen].score < at || (!d.isPlayer && w.level === 'easy')) continue;
+    d.rung++;
+    const free = TRICK_IDS.filter(t => d.tricks[t] < TRICKS[t].max && (d.isPlayer || t !== 'pup'));
+    for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(w.rng() * (i + 1)); [free[i], free[j]] = [free[j], free[i]]; }
+    if (!d.isPlayer) { if (free.length) learn(w, d, free[0]); continue; }
+    // the pup is always among the first three: it is the one that changes the round most
+    if (d.rung === 1) { free.splice(free.indexOf('pup'), 1); free.splice(Math.floor(w.rng() * 3), 0, 'pup'); }
+    if (free.length) { d.offer = free.slice(0, 3); w.events.push({ t: 'offer' }); }
+  }
+}
+export function learn(w: World, d: Dog, t: Trick) {
+  if (d.tricks[t] >= TRICKS[t].max) return;
+  d.tricks[t]++;
+  d.offer = null;
+  if (t === 'pup') w.pups.push({ ...d, name: '', isPlayer: false, x: d.x - 30 * Math.cos(d.angle), y: d.y - 30 * Math.sin(d.angle), vx: 0, vy: 0, mx: 0, my: 0, wantBark: false, barkT: 0, barkCd: 0, speed: 0.75, tricks: { pup: 0, paws: 0, bark: 0, clover: 0, gate: 0 }, ai: newAi() });
+  w.events.push({ t: 'learn', dog: d.id, trick: t });
 }
 
 export function step(w: World, dt: number): void {
@@ -347,13 +393,14 @@ export function step(w: World, dt: number): void {
   w.dark += ((w.night ? 1 : 0) - w.dark) * Math.min(1, dt * 1.5);
 
   // ---- dogs ----
-  for (const d of w.dogs) {
+  const pack = w.pups.length ? w.dogs.concat(w.pups) : w.dogs;
+  for (const d of pack) {
     if (d.barkCd > 0) d.barkCd -= dt;
     if (d.barkT > 0) d.barkT -= dt;
     if (d.wantBark && d.barkCd <= 0) {
-      d.barkT = BARK_TIME; d.barkCd = BARK_COOLDOWN;
+      d.barkT = BARK_TIME; d.barkCd = barkWait(d);
       let near = 0;
-      const r2 = BARK_SCARE * BARK_SCARE;
+      const r2 = barkReach(d) ** 2;
       for (let i = 0; i < w.n; i++) if (w.alive[i] && (w.x[i] - d.x) ** 2 + (w.y[i] - d.y) ** 2 < r2) near++;
       ev.push({ t: 'bark', dog: d.id, near });
     }
@@ -361,7 +408,7 @@ export function step(w: World, dt: number): void {
     let mx = d.mx, my = d.my;
     const m = Math.hypot(mx, my);
     if (m > 1) { mx /= m; my /= m; }
-    const sp = DOG_SPEED * d.speed;
+    const sp = DOG_SPEED * d.speed * (1 + 0.12 * d.tricks.paws);
     // Dogs accelerate quickly but not instantly.
     d.vx += (mx * sp - d.vx) * Math.min(1, dt * 9);
     d.vy += (my * sp - d.vy) * Math.min(1, dt * 9);
@@ -389,9 +436,10 @@ export function step(w: World, dt: number): void {
   // ---- sheep ----
   const { x, y, vx, vy, panic, kind, alive, owner } = w;
   const dogs = w.dogs, pens = w.pens;
-  const nd = dogs.length;
+  const nd = pack.length;
   const scares = new Float32Array(nd);
-  for (let k = 0; k < nd; k++) scares[k] = scareOf(dogs[k]);
+  for (let k = 0; k < nd; k++) scares[k] = scareOf(pack[k]);
+  const clover = dogs.filter(d => d.tricks.clover > 0);
   const wolves = w.wolves;
   for (let i = 0; i < w.n; i++) {
     if (!alive[i]) {
@@ -444,13 +492,14 @@ export function step(w: World, dt: number): void {
     let scared = 0;
     const home = owner[i] >= 0 ? pens[owner[i]] : null;
     for (let k = 0; k < nd; k++) {
-      const d = dogs[k];
+      const d = pack[k];
       // Fences shield penned sheep: only a dog inside the pen or at its gate can spook them.
       if (home && !inPen(home, d.x, d.y) && (d.x - home.x - home.ux * (PEN_D / 2)) ** 2 + (d.y - home.y - home.uy * (PEN_D / 2)) ** 2 > 50 * 50) continue;
       const dx = px - d.x, dy = py - d.y;
       let r = (ram ? scares[k] * 0.55 : scares[k]) * (home ? 0.5 : 1);
       // A guard bonus: while the owner stands at the gate or inside, rivals spook the fold less.
-      if (home && k !== owner[i]) { const od = dogs[owner[i]]; if (od && (od.x - home.x - home.ux * (PEN_D / 2)) ** 2 + (od.y - home.y - home.uy * (PEN_D / 2)) ** 2 < 140 * 140) r *= 0.6; }
+      if (home && d.pen !== owner[i] && dogs[owner[i]].tricks.gate) r *= 0.5;
+      if (home && d.pen !== owner[i]) { const od = dogs[owner[i]]; if (od && (od.x - home.x - home.ux * (PEN_D / 2)) ** 2 + (od.y - home.y - home.uy * (PEN_D / 2)) ** 2 < 140 * 140) r *= 0.6; }
       const d2 = dx * dx + dy * dy;
       if (d2 > r * r) continue;
       const dist = Math.sqrt(d2) || 0.01;
@@ -484,6 +533,15 @@ export function step(w: World, dt: number): void {
     } else {
       slope(px, py, grad);
       ax -= grad[0] * 1800; ay -= grad[1] * 1800;
+      // clover: a calm loose sheep near the pen strolls to the front of the gate, then in
+      if (panic[i] < 0.3) for (const d of clover) {
+        const p = pens[d.pen], rx = px - p.x, ry = py - p.y;
+        if (rx * rx + ry * ry > CLOVER_R * CLOVER_R) continue;
+        const u = rx * p.ux + ry * p.uy, v = -rx * p.uy + ry * p.ux, inFront = u > PEN_D / 2 - 10 && Math.abs(v) < GATE / 2 - 12;
+        const side = u < PEN_D / 2 + 20 && !inFront ? (v < 0 ? -1 : 1) * (PEN_W / 2 + 40) : 0; // from behind, round the corner first
+        const gu = inFront ? 0 : PEN_D / 2 + 60, gx = p.x + p.ux * gu - p.uy * side - px, gy = p.y + p.uy * gu + p.ux * side - py, gd = Math.hypot(gx, gy) || 1;
+        ax += (gx / gd) * 75 * d.tricks.clover; ay += (gy / gd) * 75 * d.tricks.clover;
+      }
     }
 
     vx[i] += ax * dt; vy[i] += ay * dt;
@@ -614,7 +672,7 @@ export function step(w: World, dt: number): void {
   }
 
   // ---- scores, end ----
-  if (w.tick % 12 === 0) scorePens(w);
+  if (w.tick % 12 === 0) { scorePens(w); checkTricks(w); }
   if (w.time >= w.duration) {
     scorePens(w);
     w.over = true;

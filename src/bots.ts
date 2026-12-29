@@ -234,6 +234,11 @@ export function botThink(w: World, d: Dog, dt: number, skill?: Level): void {
   moveTo(w, d, ai.tx, ai.ty, slow);
 }
 
+/** Helper pups: willing, a bit sloppy, and they never bark or raid. */
+export function pupsThink(w: World, dt: number) {
+  for (const p of w.pups) { botThink(w, p, dt, 'easy'); p.wantBark = false; }
+}
+
 function raid(w: World, d: Dog, bark: number) {
   const ai = d.ai;
   const target = w.pens[ai.raidPen];

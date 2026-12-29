@@ -35,6 +35,16 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 #night { position: absolute; left: 50%; top: 30%; pointer-events: none; white-space: nowrap; transform: translateX(-50%); font-weight: 800; letter-spacing: 0.03em; color: #cfd8ff; text-shadow: 0 2px 12px #000a; opacity: 0; transition: opacity 0.6s; font-size: 19px; }
 #night.on { opacity: 1; }
+#hint.away { opacity: 0; }
+#tricks { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; max-width: 150px; font-size: 12px; font-weight: 700; color: #f4f7ee; }
+#tricks i { font-style: normal; font-size: 17px; background: #0b1a10b3; border-radius: 9px; padding: 2px 5px; } #tricks sub { font-size: 11px; font-weight: 800; color: var(--gold); }
+#tricks span { background: #0b1a1099; border-radius: 9px; padding: 3px 7px; }
+#offer { position: absolute; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 14px); transform: translateX(-50%); display: flex; gap: 8px; width: min(690px, calc(100vw - 250px)); }
+#offer button { pointer-events: auto; touch-action: none; flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 16px; background: #14301df2; border: 2px solid var(--gold); text-align: left; box-shadow: 0 8px 24px #0008; animation: rise .25s ease-out; }
+#offer button:hover { background: #2a5236; } #offer i { font-style: normal; font-size: 30px; }
+#offer b { display: block; font-size: 15px; color: var(--gold); } #offer u { text-decoration: none; display: inline-block; min-width: 18px; margin-right: 6px; border-radius: 5px; background: var(--gold); color: #2a1c05; text-align: center; font-size: 12px; }
+#offer small { display: block; font-size: 12.5px; line-height: 1.25; }
+@media (max-width: 600px) { #offer { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 96px); width: calc(100vw - 16px); gap: 6px; } #offer button { flex-direction: column; text-align: center; gap: 2px; padding: 8px 5px; } #offer b { font-size: 14px; } #offer small { font-size: 12px; } }
 #stick { position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; background: #ffffff14; border: 2px solid #ffffff44; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: #ffffffaa; }
 #bark { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: 84px; height: 84px; border-radius: 50%; pointer-events: auto; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 12px; font-weight: 800; background: radial-gradient(circle at 35% 30%, #ffe48a, #f0a52e); color: #2b1b04; border: 3px solid #fff7; box-shadow: 0 6px 20px #0008; }

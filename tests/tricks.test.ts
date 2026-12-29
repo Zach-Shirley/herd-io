@@ -1,0 +1,65 @@
+import { expect, it } from 'vitest';
+import { barkReach, barkWait, createWorld, inPen, learn, scareOf, scorePens, standings, step, PEN_D, TRICKS, type World } from '../src/sim';
+import { botThink, pupsThink } from '../src/bots';
+
+const DT = 1 / 60;
+/** Puts the first n plain sheep in the player's pen and everything else far away and still. */
+function fill(w: World, n: number) {
+  const p = w.pens[0]; let k = 0;
+  for (let i = 0; i < w.n; i++) if (w.kind[i] === 0 && k < n) { k++; w.x[i] = p.x + (k % 9) * 15 - 60; w.y[i] = p.y + Math.floor(k / 9) * 15 - 30; w.vx[i] = w.vy[i] = 0; w.owner[i] = 0; }
+}
+const run = (w: World, s: number) => { const seen: string[] = []; for (let t = 0; t < s * 60; t++) { step(w, DT); for (const e of w.events) seen.push(e.t); w.events.length = 0; } return seen; };
+
+it('offers three different tricks when the pen first holds four, with the pup among them, and only once', () => {
+  for (let seed = 1; seed < 12; seed++) {
+    const w = createWorld({ level: 'normal', mode: 'timed', seed, bots: 1 });
+    fill(w, 5); w.dogs.forEach(d => { d.x = 60; d.y = 60; });
+    const seen = run(w, 0.5), d = w.dogs[0];
+    expect(seen.filter(t => t === 'offer').length).toBe(1);
+    expect(new Set(d.offer).size).toBe(3);
+    expect(d.offer).toContain('pup');
+    learn(w, d, d.offer![0]);
+    expect(run(w, 0.5)).not.toContain('offer');
+  }
+});
+
+it('a helper pup works for you, stays out of the standings and brings sheep in by itself', () => {
+  let got = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const w = createWorld({ level: 'normal', mode: 'timed', seed, bots: 1 }), d = w.dogs[0];
+    learn(w, d, 'pup');
+    expect(w.pups.length).toBe(1);
+    expect(standings(w).length).toBe(2);
+    for (let t = 0; t < 90 * 60; t++) { d.mx = d.my = 0; d.x = 30; d.y = 30; w.dogs[1].x = 2570; w.dogs[1].y = 2570; pupsThink(w, DT); step(w, DT); w.events.length = 0; }
+    scorePens(w); got += w.pens[0].count;
+  }
+  expect(got).toBeGreaterThan(5);
+});
+
+it('fast paws, big bark and the limits on each trick', () => {
+  const w = createWorld({ level: 'normal', mode: 'timed', seed: 3, bots: 1 }), d = w.dogs[0], far = barkReach(d), wait = barkWait(d);
+  learn(w, d, 'bark'); d.barkT = 1;
+  expect(barkReach(d)).toBeGreaterThan(far * 1.2); expect(barkWait(d)).toBeLessThan(wait * 0.8); expect(scareOf(d)).toBeCloseTo(barkReach(d));
+  for (let i = 0; i < 9; i++) learn(w, d, 'paws');
+  expect(d.tricks.paws).toBe(TRICKS.paws.max);
+});
+
+it('clover leads calm sheep in through the gate, from behind the pen too', () => {
+  const w = createWorld({ level: 'normal', mode: 'timed', seed: 5, bots: 1 }), d = w.dogs[0], p = w.pens[0];
+  learn(w, d, 'clover'); learn(w, d, 'clover');
+  for (let i = 0; i < w.n; i++) w.alive[i] = i > 0 && i < 9 ? 1 : 0, w.respawn[i] = 1e9;
+  for (let i = 1; i < 9; i++) { const s = i < 5 ? 1 : -1; w.x[i] = p.x + s * p.ux * (PEN_D / 2 + 130) + i * 6; w.y[i] = p.y + s * p.uy * (PEN_D / 2 + 130); w.vx[i] = w.vy[i] = 0; }
+  for (let t = 0; t < 60 * 60; t++) { w.dogs.forEach((q, k) => { q.x = 30 + k * 40; q.y = 30; }); w.wolves.length = 0; step(w, DT); w.events.length = 0; }
+  let inside = 0; for (let i = 1; i < 9; i++) if (inPen(p, w.x[i], w.y[i])) inside++;
+  expect(inside).toBeGreaterThanOrEqual(6);
+});
+
+it('rivals learn on Normal, one step later than you, and never on Easy', () => {
+  for (const level of ['easy', 'normal'] as const) {
+    const w = createWorld({ level, mode: 'timed', seed: 8 });
+    for (let t = 0; t < 120 * 60; t++) { for (const d of w.dogs) botThink(w, d, DT); step(w, DT); w.events.length = 0; }
+    const known = w.dogs.slice(1).reduce((n, d) => n + Object.values(d.tricks).reduce((a, b) => a + b, 0), 0);
+    if (level === 'easy') expect(known).toBe(0); else expect(known).toBeGreaterThan(0);
+    expect(w.pups.length).toBe(0);
+  }
+}, 60000);

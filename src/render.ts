@@ -274,13 +274,19 @@ export class Scene {
 
     // dogs and bark rings
     this.phase = now * 0.012;
+    for (const d of w.pups) {
+      if (d.x < vx0 - 60 || d.x > vx1 + 60 || d.y < vy0 - 60 || d.y > vy1 + 60) continue;
+      g.strokeStyle = 'rgba(255,226,122,0.85)'; g.lineWidth = 2.5; g.setLineDash([6, 5]);
+      g.beginPath(); g.arc(d.x, d.y, 15, 0, 6.283); g.stroke(); g.setLineDash([]);
+      drawDog(g, d.x, d.y, d.angle, d.look, d.hue, this.phase * (0.3 + Math.hypot(d.vx, d.vy) / 235 * 1.6), 0.68);
+    }
     for (const d of w.dogs) {
       if (d.x < vx0 - 60 || d.x > vx1 + 60 || d.y < vy0 - 60 || d.y > vy1 + 60) continue;
       const moving = Math.hypot(d.vx, d.vy) / 235;
       if (d.barkT > 0) {
-        const r = 150 + 230 * (1 - Math.max(0, d.barkT) / 0.45);
+        const big = 1 + 0.25 * d.tricks.bark, r = (150 + 230 * (1 - Math.max(0, d.barkT) / 0.45)) * big;
         g.strokeStyle = `rgba(255,255,255,${Math.max(0, d.barkT / 0.45) * 0.8})`;
-        g.lineWidth = 5; g.beginPath(); g.arc(d.x, d.y, Math.min(r, 380), 0, 6.283); g.stroke();
+        g.lineWidth = 5; g.beginPath(); g.arc(d.x, d.y, Math.min(r, 380 * big), 0, 6.283); g.stroke();
       }
       g.strokeStyle = d.isPlayer ? 'rgba(255,255,255,0.85)' : `hsla(${d.hue} 70% 60% / 0.7)`;
       g.lineWidth = d.isPlayer ? 3 : 2.5;

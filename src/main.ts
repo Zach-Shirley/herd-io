@@ -1,6 +1,6 @@
 import './style.css';
-import { newAi, createWorld, step, standings, scorePens, LEVELS, MAPS, type MapId, ROUND_TIME, BARK_COOLDOWN, SIZE, PEN_D, DOG_SPEED, type Level, type Mode, type World, type Event } from './sim';
-import { botThink } from './bots';
+import { newAi, createWorld, step, standings, scorePens, LEVELS, MAPS, type MapId, ROUND_TIME, barkWait, learn, TRICKS, TRICK_AT, type Trick, SIZE, PEN_D, DOG_SPEED, type Level, type Mode, type World, type Event } from './sim';
+import { botThink, pupsThink } from './bots';
 import { Scene, drawDog, COAT_SWATCH } from './render';
 import { isMuted, setMuted, sounds } from './audio';
 import { ACHIEVEMENTS, loadProfile, saveProfile, unlockedCoats, unlockedCollars, whoGives } from './store';
@@ -41,6 +41,7 @@ function startWorld(level: Level, mode: Mode, demo = false) {
   rt = fresh();
   newlyUnlocked = [];
   lastFlock = null;
+  if (!demo) { showOffer(); paintTricks(); }
 }
 
 // ---------- input ----------
@@ -59,6 +60,7 @@ window.addEventListener('keydown', e => {
   if (state === 'play') {
     if (k === ' ' || k === 'b') { barkQueued = true; e.preventDefault(); }
     if (k === 'r' && e.shiftKey) restart();
+    if (k === '1' || k === '2' || k === '3') pick(+k - 1);
     keys.add(k);
   } else if (state === 'results' && (k === 'enter' || k === 'r')) restart();
   else if (state === 'menu' && k === 'enter' && document.activeElement === document.body) start();
@@ -303,6 +305,40 @@ function checkLive() {
   if (world.mode === 'endless' && world.time >= 600) unlock('endless10');
 }
 
+// ---------- tricks ----------
+/** Three cards wait on screen, without stopping the game, until one is picked. */
+function showOffer() {
+  const box = $('offer'), offer = world.dogs[0].offer;
+  box.hidden = !offer;
+  $('hint').classList.toggle('away', !!offer);
+  if (!offer) { box.replaceChildren(); return; }
+  const mouse = matchMedia('(hover: hover)').matches;
+  box.replaceChildren(...offer.map((t: Trick, i) => {
+    const b = document.createElement('button'), T = TRICKS[t], n = world.dogs[0].tricks[t];
+    b.innerHTML = `<i>${T.icon}</i><span><b>${mouse ? `<u>${i + 1}</u>` : ''}${T.name}${n ? ' 2' : ''}</b><small>${n && t === 'pup' ? 'A second pup joins in' : T.tell}</small></span>`;
+    b.addEventListener('click', () => pick(i));
+    // a tap while the other thumb steers never becomes a click, so take the finger lifting off the card itself
+    b.addEventListener('touchend', e => {
+      e.preventDefault();
+      const f = e.changedTouches[0], r = b.getBoundingClientRect();
+      if (f.clientX >= r.left && f.clientX <= r.right && f.clientY >= r.top && f.clientY <= r.bottom) pick(i);
+    }, { passive: false });
+    return b;
+  }));
+}
+function pick(i: number) {
+  const d = world.dogs[0], t = d.offer?.[i];
+  if (state !== 'play' || !t) return;
+  learn(world, d, t);
+  showOffer();
+  paintTricks();
+}
+/** The tricks you know, and how many sheep the next one takes. */
+function paintTricks() {
+  const d = world.dogs[0], next = TRICK_AT[d.rung];
+  $('tricks').innerHTML = (Object.keys(TRICKS) as Trick[]).filter(t => d.tricks[t]).map(t => `<i title="${TRICKS[t].name}">${TRICKS[t].icon}${d.tricks[t] > 1 ? '<sub>2</sub>' : ''}</i>`).join('') + (d.offer ? '' : next ? `<span>New trick at ${next}</span>` : '');
+}
+
 // ---------- events ----------
 let combo = 0, comboT = 0;
 function handle(e: Event) {
@@ -318,6 +354,8 @@ function handle(e: Event) {
       else if ((d.x - p.x) ** 2 + (d.y - p.y) ** 2 < 500 * 500) sounds.bark();
       break;
     }
+    case 'offer': sounds.unlock(); showOffer(); paintTricks(); break;
+    case 'learn': if (e.dog === 0) toast(`${TRICKS[e.trick].icon} ${TRICKS[e.trick].name}: ${TRICKS[e.trick].tell.toLowerCase()}`); break;
     case 'wolf': if (e.dog === 0) toast('Wolf chased off!'); break;
     case 'night': $('night').classList.toggle('on', e.on); if (e.on) { sounds.howl(); sounds.night(); } else toast('Dawn. The wolves are gone.'); break;
     case 'eaten': break;
@@ -397,7 +435,7 @@ function updateHud() {
   if (rt.moved) profile.seenHints.steer = true;
   if (profile.unlocked.first_flock && w.time > 40 && !profile.seenHints.raid && w.time > 52) { profile.seenHints.raid = true; saveProfile(profile); }
   // bark cooldown ring
-  const cd = Math.max(0, p.barkCd) / BARK_COOLDOWN;
+  const cd = Math.max(0, p.barkCd) / barkWait(p);
   ($('bark') as HTMLElement).style.setProperty('--cd', `${cd * 360}deg`);
   checkLive();
 }
@@ -455,6 +493,7 @@ let fpsAcc = 0, fpsN = 0;
   skip(seconds: number) {
     for (let t = 0; t < seconds * 60 && state === 'play'; t++) {
       for (let i = 0; i < world.dogs.length; i++) if (i > 0 || autopilot) botThink(world, world.dogs[i], 1 / 60);
+      pupsThink(world, 1 / 60);
       step(world, 1 / 60);
       for (const e of world.events) handle(e);
       world.events.length = 0;
@@ -486,6 +525,7 @@ function frame(now: number) {
     }
     if (barkQueued) { p.wantBark = true; barkQueued = false; }
     for (let i = 1; i < world.dogs.length; i++) botThink(world, world.dogs[i], sdt);
+    pupsThink(world, sdt);
     step(world, sdt);
     for (const e of world.events) handle(e);
     world.events.length = 0;
