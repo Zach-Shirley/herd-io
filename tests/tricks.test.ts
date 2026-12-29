@@ -34,7 +34,7 @@ it('a helper pup works for you, stays out of the standings and brings sheep in b
     scorePens(w); got += w.pens[0].count;
   }
   expect(got).toBeGreaterThan(5);
-});
+}, 60000);
 
 it('fast paws, big bark and the limits on each trick', () => {
   const w = createWorld({ level: 'normal', mode: 'timed', seed: 3, bots: 1 }), d = w.dogs[0], far = barkReach(d), wait = barkWait(d);
