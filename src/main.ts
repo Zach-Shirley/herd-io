@@ -30,9 +30,9 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---------- round tracking ----------
-interface Round { maxPen: number; maxRams: number; maxBark: number; wolves: number; stolen: number; penned: number; ramsPenned: number; start: number; moved: boolean; shownRaidHint: boolean }
+interface Round { maxPen: number; maxRams: number; maxBark: number; wolves: number; stolen: number; penned: number; ramsPenned: number; start: number; moved: boolean; shownRaidHint: boolean; hintT: number }
 let rt: Round;
-const fresh = (): Round => ({ maxPen: 0, maxRams: 0, maxBark: 0, wolves: 0, stolen: 0, penned: 0, ramsPenned: 0, start: performance.now(), moved: false, shownRaidHint: false });
+const fresh = (): Round => ({ maxPen: 0, maxRams: 0, maxBark: 0, wolves: 0, stolen: 0, penned: 0, ramsPenned: 0, start: performance.now(), moved: false, shownRaidHint: false, hintT: 0 });
 rt = fresh();
 let newlyUnlocked: string[] = [];
 
@@ -69,16 +69,17 @@ window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
+function startStick(e: PointerEvent) {
+  stickId = e.pointerId; stickX = e.clientX; stickY = e.clientY; stickVX = stickVY = 0;
+  const s = $('stick'); s.hidden = false; s.style.left = `${stickX}px`; s.style.top = `${stickY}px`;
+  (s.firstElementChild as HTMLElement).style.transform = 'translate(0,0)';
+}
 canvas.addEventListener('pointerdown', e => {
   if (state !== 'play') return;
   if (e.pointerType === 'mouse') {
     if (e.button === 2) { barkQueued = true; return; }
     mouseDown = true; mouseX = e.clientX; mouseY = e.clientY;
-  } else if (stickId < 0) {
-    stickId = e.pointerId; stickX = e.clientX; stickY = e.clientY; stickVX = stickVY = 0;
-    const s = $('stick'); s.hidden = false; s.style.left = `${stickX}px`; s.style.top = `${stickY}px`;
-    ($('stick').firstElementChild as HTMLElement).style.transform = 'translate(0,0)';
-  }
+  } else if (stickId < 0) startStick(e);
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', e => {
@@ -317,11 +318,18 @@ function showOffer() {
     const b = document.createElement('button'), T = TRICKS[t], n = world.dogs[0].tricks[t];
     b.innerHTML = `<i>${T.icon}</i><span><b>${mouse ? `<u>${i + 1}</u>` : ''}${T.name}${n ? ' 2' : ''}</b><small>${n && t === 'pup' ? 'A second pup joins in' : T.tell}</small></span>`;
     b.addEventListener('click', () => pick(i));
+    // a drag that happens to start on a card still steers; only a tap picks
+    let downX = 0, downY = 0;
+    b.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' || state !== 'play') return;
+      downX = e.clientX; downY = e.clientY;
+      if (stickId < 0) { startStick(e); canvas.setPointerCapture(e.pointerId); }
+    });
     // a tap while the other thumb steers never becomes a click, so take the finger lifting off the card itself
     b.addEventListener('touchend', e => {
-      e.preventDefault();
-      const f = e.changedTouches[0], r = b.getBoundingClientRect();
-      if (f.clientX >= r.left && f.clientX <= r.right && f.clientY >= r.top && f.clientY <= r.bottom) pick(i);
+      if (e.cancelable) e.preventDefault();
+      const f = e.changedTouches[0];
+      if (Math.hypot(f.clientX - downX, f.clientY - downY) < 24) pick(i);
     }, { passive: false });
     return b;
   }));
@@ -433,7 +441,8 @@ function updateHud() {
   else if (!profile.seenHints.raid && w.time > 40) text = 'Raid: run through a rival gate, go to the back wall and bark. Their sheep spill out.';
   if (text !== hint.textContent) hint.textContent = text;
   if (rt.moved) profile.seenHints.steer = true;
-  if (profile.unlocked.first_flock && w.time > 40 && !profile.seenHints.raid && w.time > 52) { profile.seenHints.raid = true; saveProfile(profile); }
+  if (text && !p.offer) rt.hintT += 0.2; else if (!text) rt.hintT = 0;   // a tip hidden behind the trick cards hasn't been seen yet
+  if (profile.unlocked.first_flock && !profile.seenHints.raid && w.time > 52 && rt.hintT > 8) { profile.seenHints.raid = true; saveProfile(profile); }
   // bark cooldown ring
   const cd = Math.max(0, p.barkCd) / barkWait(p);
   ($('bark') as HTMLElement).style.setProperty('--cd', `${cd * 360}deg`);
