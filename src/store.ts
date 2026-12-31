@@ -34,7 +34,8 @@ export interface Profile {
 
 const KEY = 'herd-io.profile';
 export function loadProfile(): Profile {
-  const base: Profile = { v: 1, coat: 'border', collar: 'plain', unlocked: {}, rounds: 0, wins: 0, totalPenned: 0, best: {}, level: 'normal', mode: 'timed', map: 'meadow', seenHints: {} };
+  // A first visit starts on Easy; a saved profile keeps the level it had.
+  const base: Profile = { v: 1, coat: 'border', collar: 'plain', unlocked: {}, rounds: 0, wins: 0, totalPenned: 0, best: {}, level: 'easy', mode: 'timed', map: 'meadow', seenHints: {} };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && typeof raw === 'object') return { ...base, ...raw, unlocked: { ...raw.unlocked }, best: { ...raw.best }, seenHints: { ...raw.seenHints } };

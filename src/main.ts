@@ -414,6 +414,9 @@ function finish(timedEnd = false) {
   if (rank > 8) rows.push(`<li class="me"><b>${rank}</b><span>You</span><b>${mine}</b></li>`);
   $('res-board').innerHTML = rows.join('');
   $('res-stats').innerHTML = `<div><b>${me.penned}</b>sheep penned</div><div><b>${me.stolen}</b>stolen</div><div><b>${me.wolves}</b>wolves scared</div>`;
+  // Winning on Easy points the way on, until Normal has been played here.
+  const next = rank === 1 && timedEnd && world.level === 'easy' && !bestOf('timed', 'normal', world.map);
+  $('res-next').textContent = next ? `Ready for more? Try Normal: ${LEVELS.normal.bots} faster dogs.` : '';
   $('res-unlocks').textContent = newlyUnlocked.length ? `Unlocked: ${newlyUnlocked.map(id => ACHIEVEMENTS.find(a => a.id === id)!.name).join(', ')}` : '';
   $('hud').hidden = true;
   show('results');

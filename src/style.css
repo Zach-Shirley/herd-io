@@ -96,6 +96,8 @@ h3 { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spaci
 #res-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
 #res-stats div { background: #ffffff0f; border-radius: 12px; padding: 6px 2px; font-size: 11px; color: var(--dim); }
 #res-stats b { display: block; font-size: 20px; color: var(--text); }
+#res-next { font-size: 14px; text-align: center; font-weight: 700; }
+#res-next:empty { display: none; }
 #res-unlocks { color: var(--gold); font-size: 13px; text-align: center; font-weight: 700; }
 
 @media (max-height: 640px) {
