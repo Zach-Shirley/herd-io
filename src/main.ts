@@ -449,8 +449,8 @@ function updateHud() {
   // hints
   const hint = $('hint');
   let text = '';
-  if (!profile.seenHints.steer && !rt.moved) text = 'Drag to steer your dog (WASD or hold the mouse on a computer).';
-  else if (!profile.unlocked.first_flock && w.time < 45) text = 'Sheep run from you. Get behind a flock and push it into your glowing pen. Follow the arrows.';
+  if (!profile.seenHints.steer && !rt.moved) text = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'WASD, arrow keys or hold the mouse to steer your dog.' : 'Drag to steer your dog.';
+  else if (!profile.unlocked.first_flock && w.time < 80) text = 'Sheep run from you. Get behind a flock and push it into your pen. White arrow: sheep. Yellow arrow: your pen.';
   else if (!profile.seenHints.raid && w.time > 40) text = 'Raid: run through a rival gate, go to the back wall and bark. Their sheep spill out.';
   if (text !== hint.textContent) hint.textContent = text;
   if (rt.moved) profile.seenHints.steer = true;
