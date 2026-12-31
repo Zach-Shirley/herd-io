@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { barkReach, barkWait, createWorld, follows, inPen, learn, scareOf, scorePens, standings, step, PEN_D, TRICKS, type World } from '../src/sim';
+import { barkReach, barkWait, createWorld, follows, inPen, learn, scareOf, scorePens, standings, step, FULL, PEN_D, TRICKS, type World } from '../src/sim';
 import { botThink, LINE, pupsThink } from '../src/bots';
 
 const DT = 1 / 60;
@@ -53,6 +53,23 @@ it('a pup never stands about, leads no more than its line, and a charging rival 
   for (let t = 0; t < 40; t++) { q.x = pup.x + 20; q.y = pup.y + 20; go(); }
   expect(line()).toBe(0);
 }, 60000);
+
+it('a rival pen shuts at about sixty, yours never does', () => {
+  for (const id of [0, 1]) {
+    const w = createWorld({ level: 'normal', mode: 'timed', seed: 6 }), p = w.pens[id];
+    w.dogs.forEach(q => { q.x = 30; q.y = 30; });
+    // a crowd of 150 poured at the gate at a run
+    for (let i = 0; i < w.n; i++) { w.alive[i] = i < 150 ? 1 : 0; w.respawn[i] = 1e9; }
+    for (let i = 0; i < 150; i++) { const u = PEN_D / 2 + 25 + (i % 15) * 9, v = (Math.floor(i / 15) - 4.5) * 10; w.x[i] = p.x + p.ux * u - p.uy * v; w.y[i] = p.y + p.uy * u + p.ux * v; }
+    for (let t = 0; t < 5 * 60; t++) {
+      w.dogs.forEach(q => { q.x = 30; q.y = 30; });
+      for (let i = 0; i < 150; i++) if (w.owner[i] < 0) { w.panic[i] = 1; w.vx[i] = -p.ux * 150; w.vy[i] = -p.uy * 150; }
+      step(w, DT); w.events.length = 0;
+    }
+    scorePens(w);
+    if (id) { expect(p.count).toBeGreaterThanOrEqual(FULL - 5); expect(p.count).toBeLessThanOrEqual(FULL + 5); } else expect(p.count).toBeGreaterThan(100);
+  }
+});
 
 it('fast paws, big bark and the limits on each trick', () => {
   const w = createWorld({ level: 'normal', mode: 'timed', seed: 3, bots: 1 }), d = w.dogs[0], far = barkReach(d), wait = barkWait(d);

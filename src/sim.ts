@@ -370,6 +370,10 @@ export function learn(w: World, d: Dog, t: Trick) {
   w.events.push({ t: 'learn', dog: d.id, trick: t });
 }
 
+/** A rival's pen takes this many sheep; then loose ones turn away at the gate, so one lucky stampede cannot settle the round. Yours has no limit. */
+export const FULL = 60;
+export const isFull = (p: Pen) => p.id !== 0 && p.count >= FULL;
+
 /** Picked for the line, still loose, calm enough and close: this sheep trots after the pup. */
 export const FOLLOW_R = 130;
 export function follows(w: World, pup: Dog, i: number): boolean {
@@ -572,6 +576,14 @@ export function step(w: World, dt: number): void {
       const p = pens[k];
       const ddx = p.x - nx, ddy = p.y - ny;
       if (ddx * ddx + ddy * ddy > 18000) continue;
+      if (o !== k && isFull(p)) { // the gate is shut: back out of the gateway
+        const u = -(ddx * p.ux + ddy * p.uy), v = ddx * p.uy - ddy * p.ux, over = PEN_D / 2 + SHEEP_R - u;
+        if (over > 0 && over < 24 && Math.abs(v) < GATE / 2) {
+          nx += p.ux * over; ny += p.uy * over;
+          const vn = vx[i] * p.ux + vy[i] * p.uy;
+          if (vn < 0) { vx[i] -= vn * p.ux; vy[i] -= vn * p.uy; }
+        }
+      }
       for (const s of p.walls) {
         if (wallPush(nx, ny, SHEEP_R, s, tmp)) {
           nx += tmp[0]; ny += tmp[1];
@@ -613,6 +625,8 @@ export function step(w: World, dt: number): void {
         ev.push({ t: 'leave', pen: o, sheep: i });
       }
       owner[i] = now;
+      if (o >= 0) pens[o].count--;
+      if (now >= 0) pens[now].count++; // counted at once, so a full pen shuts in time
       if (now >= 0) {
         const stolen = w.prevPen[i] >= 0 && w.prevPen[i] !== now && w.time - w.prevT[i] < 45;
         const sinceIn = w.time - w.enterT[i];

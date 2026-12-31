@@ -1,4 +1,4 @@
-import { CENTER, GATE_VISUAL, PEN_D, PEN_W, SIZE, heightAt, inPen, type Dog, type Look, type World } from './sim';
+import { CENTER, GATE_VISUAL, PEN_D, PEN_W, SIZE, heightAt, inPen, type Dog, type Look, type World, isFull } from './sim';
 
 // ---------- terrain, painted once ----------
 export function makeTerrain(): HTMLCanvasElement {
@@ -229,6 +229,12 @@ export class Scene {
       const gx = p.x + p.ux * PEN_D / 2, gy = p.y + p.uy * PEN_D / 2;
       g.fillStyle = `hsl(${dog.hue} 70% 58%)`;
       for (const sgn of [-1, 1]) { g.beginPath(); g.arc(gx - p.uy * sgn * (GATE_VISUAL / 2), gy + p.ux * sgn * (GATE_VISUAL / 2), 7, 0, 6.283); g.fill(); }
+      if (isFull(p)) { // shut: a bar across the gate, and the word
+        const hx = p.uy * GATE_VISUAL / 2, hy = -p.ux * GATE_VISUAL / 2;
+        g.strokeStyle = '#a97c46'; g.lineWidth = 6; g.beginPath(); g.moveTo(gx - hx, gy - hy); g.lineTo(gx + hx, gy + hy); g.stroke();
+        g.font = '800 17px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.6)';
+        g.strokeText('FULL', gx + p.ux * 24, gy + p.uy * 24 + 6); g.fillStyle = '#ffe27a'; g.fillText('FULL', gx + p.ux * 24, gy + p.uy * 24 + 6);
+      }
     }
 
     // loose walls: hedges or stone
