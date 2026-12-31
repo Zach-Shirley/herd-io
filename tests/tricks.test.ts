@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { barkReach, barkWait, createWorld, inPen, learn, scareOf, scorePens, standings, step, PEN_D, TRICKS, type World } from '../src/sim';
-import { botThink, pupsThink } from '../src/bots';
+import { barkReach, barkWait, createWorld, follows, inPen, learn, scareOf, scorePens, standings, step, PEN_D, TRICKS, type World } from '../src/sim';
+import { botThink, LINE, pupsThink } from '../src/bots';
 
 const DT = 1 / 60;
 /** Puts the first n plain sheep in the player's pen and everything else far away and still. */
@@ -34,6 +34,24 @@ it('a helper pup works for you, stays out of the standings and brings sheep in b
     scorePens(w); got += w.pens[0].count;
   }
   expect(got).toBeGreaterThan(5);
+}, 60000);
+
+it('a pup never stands about, leads no more than its line, and a charging rival breaks the line', () => {
+  const w = createWorld({ level: 'normal', mode: 'timed', seed: 4, bots: 1 }), d = w.dogs[0], q = w.dogs[1];
+  learn(w, d, 'pup');
+  const pup = w.pups[0]; let still = 0, longest = 0, led = 0, most = 0;
+  const go = () => { d.mx = d.my = 0; pupsThink(w, DT); step(w, DT); w.events.length = 0; };
+  const line = () => { let n = 0; for (let i = 0; i < w.n; i++) if (follows(w, pup, i)) n++; return n; };
+  for (let t = 0; t < 60 * 60; t++) {
+    q.x = 2570; q.y = 2570; go();
+    still = Math.hypot(pup.vx, pup.vy) < 12 ? still + 1 : 0; longest = Math.max(longest, still);
+    most = Math.max(most, line()); if (line()) led++;
+  }
+  expect(longest).toBeLessThan(3 * 60); expect(led).toBeGreaterThan(300); expect(most).toBeLessThanOrEqual(LINE); expect(most).toBeGreaterThan(1);
+  for (let t = 0; t < 60 * 60 && line() < 2; t++) { q.x = 2570; q.y = 2570; go(); }
+  expect(line()).toBeGreaterThan(1);
+  for (let t = 0; t < 40; t++) { q.x = pup.x + 20; q.y = pup.y + 20; go(); }
+  expect(line()).toBe(0);
 }, 60000);
 
 it('fast paws, big bark and the limits on each trick', () => {

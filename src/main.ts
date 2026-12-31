@@ -349,11 +349,24 @@ function paintTricks() {
 
 // ---------- events ----------
 let combo = 0, comboT = 0;
+// Sheep a pup walks home while you are busy elsewhere: counted, then told in one line.
+let fetched = 0, fetchedT = 0;
+function pupNews(i: number) {
+  const p = world.dogs[0], x = world.x[i], y = world.y[i];
+  if (Math.hypot(p.x - x, p.y - y) < 320 || !world.pups.some(q => Math.hypot(q.x - x, q.y - y) < 260)) return;
+  fetched++; fetchedT = 1.6;
+}
+function pupTick(dt: number) {
+  if (world.time < 1) fetched = 0; // nothing carries over from the last round
+  if (!fetched || (fetchedT -= dt) > 0) return;
+  toast(`🐕 Your pup brought ${fetched === 1 ? 'a sheep' : fetched + ' sheep'} home!`);
+  fetched = 0;
+}
 function handle(e: Event) {
   const p = world.dogs[0];
   switch (e.t) {
     case 'enter':
-      if (e.pen === 0) { scene.floaters.push({ x: world.x[e.sheep], y: world.y[e.sheep], at: performance.now(), txt: world.kind[e.sheep] === 1 ? '+3' : '+1', col: '#ffe27a' }); combo = comboT > 0 ? combo + 1 : 0; comboT = 1.2; sounds.penned(combo); if (e.stolen) toast('Stolen from a rival! 🐑'); }
+      if (e.pen === 0) { scene.floaters.push({ x: world.x[e.sheep], y: world.y[e.sheep], at: performance.now(), txt: world.kind[e.sheep] === 1 ? '+3' : '+1', col: '#ffe27a' }); combo = comboT > 0 ? combo + 1 : 0; comboT = 1.2; sounds.penned(combo); if (e.stolen) toast('Stolen from a rival! 🐑'); pupNews(e.sheep); }
       break;
     case 'leave': if (e.pen === 0) { sounds.lost(); scene.floaters.push({ x: world.x[e.sheep], y: world.y[e.sheep], at: performance.now(), txt: '-1', col: '#ff8a7a' }); } break;
     case 'bark': {
@@ -466,6 +479,8 @@ function drawMini() {
   mg.fillStyle = '#ff5a5a';
   for (const wf of w.wolves) mg.fillRect(wf.x * f - 2, wf.y * f - 2, 4, 4);
   const p = w.dogs[0];
+  mg.fillStyle = '#ffe27a';
+  for (const q of w.pups) { mg.beginPath(); mg.arc(q.x * f, q.y * f, 3, 0, 6.283); mg.fill(); }
   mg.strokeStyle = '#fff'; mg.lineWidth = 2;
   mg.beginPath(); mg.arc(p.x * f, p.y * f, 4, 0, 6.283); mg.stroke();
   mg.strokeStyle = '#ffffff66'; mg.lineWidth = 1;
@@ -538,7 +553,7 @@ function frame(now: number) {
     step(world, sdt);
     for (const e of world.events) handle(e);
     world.events.length = 0;
-    comboT -= sdt;
+    comboT -= sdt; pupTick(sdt);
     hudTimer -= sdt;
     if (hudTimer <= 0) { hudTimer = 0.2; if (state === 'play') updateHud(); }
     if (world.time % 30 < sdt) sounds.tick();

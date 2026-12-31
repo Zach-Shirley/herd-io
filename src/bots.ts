@@ -1,5 +1,5 @@
 // Bot dogs. Each one gathers loose flocks towards its own gate, and the braver ones raid rival pens.
-import { CENTER, LEVELS, PEN_D, SIZE, inPen, type Dog, type Level, type World } from './sim';
+import { CENTER, LEVELS, PEN_D, SIZE, follows, inPen, type Dog, type Level, type World } from './sim';
 
 const cross = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number) => {
   const d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
@@ -66,14 +66,14 @@ function noise(w: World, amount: number): number {
   return (w.rng() - 0.5) * 2 * amount;
 }
 
-/** The loose sheep nearest the dog (and, for sharper dogs, nearest the gate too). */
-function pickFlock(w: World, d: Dog, gx: number, gy: number, sharp: boolean) {
+/** The loose sheep nearest the dog and, the more `home` weighs, nearest the gate too. */
+function pickFlock(w: World, d: Dog, gx: number, gy: number, home: number, reach: number) {
   let best = -1, bs = 1e12;
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i] || w.owner[i] >= 0) continue;
     if ((d.ai.ban.get(i) ?? 0) > w.time) continue;
     const dd = Math.hypot(w.x[i] - d.x, w.y[i] - d.y);
-    let s = dd + (sharp ? Math.hypot(w.x[i] - gx, w.y[i] - gy) * 0.4 : 0);
+    let s = dd + (home ? Math.hypot(w.x[i] - gx, w.y[i] - gy) * home : 0);
     if (s >= bs) continue;
     // Flocks another dog is already working on are left to it.
     for (const o of w.dogs) {
@@ -89,7 +89,7 @@ function pickFlock(w: World, d: Dog, gx: number, gy: number, sharp: boolean) {
   const group: number[] = [];
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i] || w.owner[i] >= 0) continue;
-    if ((w.x[i] - w.x[best]) ** 2 + (w.y[i] - w.y[best]) ** 2 < 260 * 260) group.push(i);
+    if ((w.x[i] - w.x[best]) ** 2 + (w.y[i] - w.y[best]) ** 2 < reach * reach) group.push(i);
   }
   const plain = group.filter(i => w.kind[i] === 0);
   const core = plain.length >= 2 ? plain : group;
@@ -150,7 +150,7 @@ export function botThink(w: World, d: Dog, dt: number, skill?: Level): void {
     ai.t = cfg.retarget * (0.8 + w.rng() * 0.4);
     // Weaker dogs now and then stand about for a moment instead of working.
     if (w.rng() < cfg.lazy) { ai.mode = 'idle'; ai.tx = d.x; ai.ty = d.y; ai.t = 1.2; d.mx = d.my = 0; return; }
-    const flock = pickFlock(w, d, gx, gy, w.level !== 'easy');
+    const flock = pickFlock(w, d, gx, gy, w.level !== 'easy' ? 0.4 : 0, 260);
     const far = !flock || Math.hypot(flock.x - d.x, flock.y - d.y) > 900;
     // A rival close to our pen: stand in the gate. Spooked sheep are pushed back inside.
     if (w.rng() < cfg.guard) {
@@ -234,9 +234,49 @@ export function botThink(w: World, d: Dog, dt: number, skill?: Level): void {
   moveTo(w, d, ai.tx, ai.ty, slow);
 }
 
-/** Helper pups: willing, a bit sloppy, and they never bark or raid. */
+/** The most sheep one pup leads at a time. */
+export const LINE = 3;
+
+/** Helper pups do not push sheep, they lead: out to a small bunch near your pen, then home with it trotting behind. */
 export function pupsThink(w: World, dt: number) {
-  for (const p of w.pups) { botThink(w, p, dt, 'easy'); p.wantBark = false; }
+  for (const p of w.pups) pupThink(w, p, dt);
+}
+function pupThink(w: World, d: Dog, dt: number) {
+  const ai = d.ai, pen = w.pens[d.pen];
+  ai.stuckT += dt; ai.t -= dt;
+  if (ai.stuckT >= 0.5) {
+    if (Math.hypot(d.x - ai.lx, d.y - ai.ly) < 6 && Math.hypot(d.mx, d.my) > 0.25) { ai.escape = 0.6; ai.escAngle = w.rng() * 6.283; ai.side = -(ai.side || 1); }
+    ai.lx = d.x; ai.ly = d.y; ai.stuckT = 0;
+  }
+  if (ai.escape > 0) { ai.escape -= dt; d.mx = Math.cos(ai.escAngle); d.my = Math.sin(ai.escAngle); return; }
+  if (ai.mode === 'lead') {
+    let line = 0, last = 0;
+    for (const i of ai.line) if (follows(w, d, i)) { line++; last = Math.max(last, Math.hypot(w.x[i] - d.x, w.y[i] - d.y)); }
+    if (line) ai.cool = 1; else ai.cool -= dt;
+    // all home: back to you for a pat first; scared off: straight out again
+    if (ai.cool <= 0) { const home = inPen(pen, d.x, d.y); ai.mode = home ? 'praise' : 'gather'; ai.t = home ? 9 : 0; return; }
+    const u = (d.x - pen.x) * pen.ux + (d.y - pen.y) * pen.uy, v = -(d.x - pen.x) * pen.uy + (d.y - pen.y) * pen.ux;
+    const lined = u < PEN_D / 2 + 90 && Math.abs(v) < 40; // in front of the gate: straight in, to the back wall
+    const to = lined ? -(PEN_D / 2 - 30) : PEN_D / 2 + 70;
+    moveTo(w, d, pen.x + pen.ux * to, pen.y + pen.uy * to, last > 60 ? 0.25 : 0.42);
+    return;
+  }
+  if (ai.mode === 'praise') {
+    const me = w.dogs[d.pen];
+    if (ai.t > 0 && Math.hypot(me.x - d.x, me.y - d.y) > 60) { moveTo(w, d, me.x, me.y); return; }
+    ai.mode = 'gather'; ai.t = 0;
+  }
+  if (ai.t <= 0) {
+    ai.t = 0.4;
+    const me = w.dogs[d.pen], flock = pickFlock(w, d, pen.x + pen.ux * PEN_D / 2, pen.y + pen.uy * PEN_D / 2, 1.2, 110);
+    if (!flock) { ai.mode = 'idle'; ai.tx = me.x - 45; ai.ty = me.y + 30; } // nothing to fetch: trot along with you
+    else if (Math.hypot(flock.x - d.x, flock.y - d.y) < 45) {
+      const far = (i: number) => Math.hypot(w.x[i] - d.x, w.y[i] - d.y);
+      ai.mode = 'lead'; ai.cool = 1; ai.line = flock.group.sort((a, b) => far(a) - far(b)).slice(0, LINE);
+    }
+    else { ai.mode = 'gather'; ai.tx = flock.x; ai.ty = flock.y; }
+  }
+  moveTo(w, d, ai.tx, ai.ty);
 }
 
 function raid(w: World, d: Dog, bark: number) {

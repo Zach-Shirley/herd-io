@@ -40,7 +40,7 @@ export const ROUND_TIME = 180;
 /** Tricks: pick one of three each time your pen first holds this many sheep. Rivals (not on Easy) learn one step later. */
 export type Trick = 'pup' | 'paws' | 'bark' | 'clover' | 'gate';
 export const TRICKS: Record<Trick, { icon: string; name: string; tell: string; max: number }> = {
-  pup: { icon: '🐕', name: 'Helper pup', tell: 'A pup rounds up sheep for you', max: 2 },
+  pup: { icon: '🐕', name: 'Helper pup', tell: 'A pup leads sheep home for you', max: 2 },
   paws: { icon: '🐾', name: 'Fast paws', tell: 'You run faster', max: 2 },
   bark: { icon: '📣', name: 'Big bark', tell: 'Scares further, ready sooner', max: 2 },
   clover: { icon: '🍀', name: 'Clover', tell: 'Sheep near your pen wander in', max: 2 },
@@ -79,7 +79,7 @@ export interface Dog {
 export interface Ai {
   t: number;
   tx: number; ty: number;
-  mode: 'gather' | 'raid' | 'idle' | 'chase' | 'guard';
+  mode: 'gather' | 'raid' | 'idle' | 'chase' | 'guard' | 'lead' | 'praise';
   stage: number;
   raidPen: number;
   stuckT: number;
@@ -92,6 +92,8 @@ export interface Ai {
   escAngle: number;
   stuck: number;
   side: number;
+  /** The sheep a pup is leading home. */
+  line: number[];
 }
 export interface Pen {
   id: number;
@@ -201,7 +203,7 @@ export function penLayout(n: number, rng: Rng): { x: number; y: number }[] {
 export interface Options { level: Level; mode: Mode; map?: MapId; seed?: number; look?: Look; name?: string; /** Test knob: number of bot dogs, instead of the level's usual. */ bots?: number }
 
 export function newAi(): Ai {
-  return { t: 0, tx: 0, ty: 0, mode: 'idle', stage: 0, raidPen: -1, stuckT: 0, lx: 0, ly: 0, escape: 0, ban: new Map(), fx: 0, fy: 0, fDist: 0, fT: 0, cool: 0, escAngle: 0, stuck: 0, side: 1 };
+  return { t: 0, tx: 0, ty: 0, mode: 'idle', stage: 0, raidPen: -1, stuckT: 0, lx: 0, ly: 0, escape: 0, ban: new Map(), fx: 0, fy: 0, fDist: 0, fT: 0, cool: 0, escAngle: 0, stuck: 0, side: 1, line: [] };
 }
 
 export function createWorld(o: Options): World {
@@ -364,8 +366,14 @@ export function learn(w: World, d: Dog, t: Trick) {
   if (d.tricks[t] >= TRICKS[t].max) return;
   d.tricks[t]++;
   d.offer = null;
-  if (t === 'pup') w.pups.push({ ...d, name: '', isPlayer: false, x: d.x - 30 * Math.cos(d.angle), y: d.y - 30 * Math.sin(d.angle), vx: 0, vy: 0, mx: 0, my: 0, wantBark: false, barkT: 0, barkCd: 0, speed: 0.75, tricks: { pup: 0, paws: 0, bark: 0, clover: 0, gate: 0 }, ai: newAi() });
+  if (t === 'pup') w.pups.push({ ...d, name: '', isPlayer: false, x: d.x - 30 * Math.cos(d.angle), y: d.y - 30 * Math.sin(d.angle), vx: 0, vy: 0, mx: 0, my: 0, wantBark: false, barkT: 0, barkCd: 0, speed: 0.9, tricks: { pup: 0, paws: 0, bark: 0, clover: 0, gate: 0 }, ai: newAi() });
   w.events.push({ t: 'learn', dog: d.id, trick: t });
+}
+
+/** Picked for the line, still loose, calm enough and close: this sheep trots after the pup. */
+export const FOLLOW_R = 130;
+export function follows(w: World, pup: Dog, i: number): boolean {
+  return pup.ai.mode === 'lead' && w.alive[i] === 1 && w.owner[i] < 0 && w.panic[i] < 0.5 && pup.ai.line.includes(i) && (w.x[i] - pup.x) ** 2 + (w.y[i] - pup.y) ** 2 < FOLLOW_R * FOLLOW_R;
 }
 
 export function step(w: World, dt: number): void {
@@ -436,7 +444,7 @@ export function step(w: World, dt: number): void {
   // ---- sheep ----
   const { x, y, vx, vy, panic, kind, alive, owner } = w;
   const dogs = w.dogs, pens = w.pens;
-  const nd = pack.length;
+  const nd = dogs.length; // pups lead, they do not scare
   const scares = new Float32Array(nd);
   for (let k = 0; k < nd; k++) scares[k] = scareOf(pack[k]);
   const clover = dogs.filter(d => d.tricks.clover > 0);
@@ -522,6 +530,13 @@ export function step(w: World, dt: number): void {
     else panic[i] -= dt * 0.85;
     if (panic[i] < 0) panic[i] = 0;
 
+    // behind a pup, in a loose line
+    let led = false;
+    for (const q of w.pups) if (follows(w, q, i)) {
+      const tx = q.x - Math.cos(q.angle) * 24 - px, ty = q.y - Math.sin(q.angle) * 24 - py, td = Math.hypot(tx, ty) || 1, k = Math.min(1, td / 30) * 520;
+      ax += (tx / td) * k; ay += (ty / td) * k; led = true;
+    }
+
     // grazing wander + hills
     const wob = (w.tick * 0.013 + i * 1.7);
     ax += Math.cos(wob) * 14; ay += Math.sin(wob * 1.3) * 14;
@@ -545,7 +560,7 @@ export function step(w: World, dt: number): void {
     }
 
     vx[i] += ax * dt; vy[i] += ay * dt;
-    const maxS = (ram ? 26 : 32) + (ram ? 105 : 150) * panic[i];
+    const maxS = Math.max(led ? 118 : 0, (ram ? 26 : 32) + (ram ? 105 : 150) * panic[i]);
     const sp2 = vx[i] * vx[i] + vy[i] * vy[i];
     if (sp2 > maxS * maxS) { const k = maxS / Math.sqrt(sp2); vx[i] *= k; vy[i] *= k; }
     const damp = Math.max(0, 1 - dt * (calm ? 3.2 : 0.9));
